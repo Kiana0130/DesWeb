@@ -1,0 +1,77 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens — Cahaya Maspul (Fresh & Modern)
+ * Palet hijau, mint, putih, dan krem yang diturunkan dari desain Figma.
+ */
+@theme {
+  --font-sans:
+    'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', sans-serif;
+
+  /* Aksen utama (emerald) */
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --color-brand-800: #065f46;
+  --color-brand-900: #064e3b;
+
+  /* Hijau tua untuk sidebar admin dan panel gelap */
+  --color-forest-500: #157a55;
+  --color-forest-600: #126b49;
+  --color-forest-700: #0e5a3d;
+  --color-forest-800: #0b4a32;
+  --color-forest-900: #083a27;
+
+  /* Permukaan mint pucat (hero, placeholder, pill) */
+  --color-mint-50: #f2fbf7;
+  --color-mint-100: #e6f7f0;
+  --color-mint-200: #cdeee0;
+  --color-mint-300: #a8dfc8;
+  --color-mint-400: #7ccdb0;
+
+  /* Aksen krem (banner grosir, callout) */
+  --color-cream-50: #fffcf3;
+  --color-cream-100: #fdf6e3;
+  --color-cream-200: #f7ebc9;
+  --color-cream-300: #efdca6;
+
+  /* Netral */
+  --color-surface: #f8faf9;
+  --color-ink: #111827;
+  --color-ink-soft: #374151;
+  --color-muted: #6b7280;
+  --color-line: #e5e7eb;
+
+  /* Bentuk dan bayangan */
+  --radius-card: 1.25rem;
+  --radius-panel: 1.5rem;
+  --radius-pill: 9999px;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -12px rgb(16 24 40 / 0.12);
+  --shadow-card-hover: 0 2px 4px rgb(16 24 40 / 0.06), 0 18px 36px -16px rgb(16 24 40 / 0.18);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-surface font-sans text-ink antialiased;
+    min-height: 100vh;
+  }
+
+  ::selection {
+    @apply bg-brand-200 text-forest-800;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+}
