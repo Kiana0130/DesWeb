@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { OpenAPIObject } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
 import { RequestLoggingInterceptor } from './common/interceptors/request-logging.interceptor.js';
@@ -54,6 +55,7 @@ export function configureApp(app: INestApplication): {
   const port = configService.get('PORT', { infer: true });
   const corsOrigins = parseCorsOrigins(configService.get('CORS_ORIGINS', { infer: true }));
 
+  app.use(cookieParser());
   app.setGlobalPrefix(API_GLOBAL_PREFIX);
 
   app.enableCors({

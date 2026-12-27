@@ -1,12 +1,14 @@
 import { Controller, Get, Req, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 
+import { Public } from '../common/auth/auth.decorators.js';
 import { getRequestId, type RequestWithId } from '../common/constants/request-id.constant.js';
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
 import { HealthResponseDto } from './dto/health-response.dto.js';
 import { HealthService } from './health.service.js';
 
 @ApiTags('Health')
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
@@ -34,14 +36,14 @@ export class HealthController {
   @ApiOperation({
     summary: 'Readiness probe',
     description:
-      'Memeriksa apakah aplikasi telah selesai bootstrap dan koneksi PostgreSQL siap menerima request (MinIO belum termasuk readiness pada subtahap ini).',
+      'Memeriksa apakah aplikasi telah selesai bootstrap serta konektivitas PostgreSQL dan Object Storage (MinIO) tersedia.',
   })
   @ApiOkResponse({
-    description: 'Aplikasi dan PostgreSQL siap menerima request.',
+    description: 'Aplikasi, PostgreSQL, dan Object Storage siap menerima request.',
     type: HealthResponseDto,
   })
   @ApiServiceUnavailableResponse({
-    description: 'Aplikasi belum siap, sedang shutdown, atau koneksi PostgreSQL tidak tersedia.',
+    description: 'Aplikasi belum siap, sedang shutdown, atau PostgreSQL/Object Storage tidak tersedia.',
     type: ErrorResponseDto,
   })
   async getReadiness(@Req() req: RequestWithId): Promise<HealthResponseDto> {
@@ -52,11 +54,21 @@ export class HealthController {
       });
     }
 
-    const dbHealthy = await this.healthService.isDatabaseReady();
-    if (!dbHealthy) {
+    const deps = await this.healthService.checkDependencies();
+    if (!deps.database || !deps.storage) {
+      const unavailable: string[] = [];
+      if (!deps.database) unavailable.push('Database');
+      if (!deps.storage) unavailable.push('Object storage');
+
       throw new ServiceUnavailableException({
         code: 'SERVICE_UNAVAILABLE',
-        message: 'Database connection is unavailable',
+        message: `${unavailable.join(' and ')} connection is unavailable`,
+        details: [
+          {
+            database: deps.database ? 'up' : 'down',
+            storage: deps.storage ? 'up' : 'down',
+          },
+        ],
       });
     }
 

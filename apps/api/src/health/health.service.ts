@@ -5,19 +5,29 @@ import {
 } from '@nestjs/common';
 
 import { DatabaseService } from '../database/database.service.js';
+import { StorageService } from '../storage/storage.service.js';
 
 export interface HealthStatusData {
   status: 'ok';
   check: 'live' | 'ready';
   uptimeSeconds: number;
   database?: 'up';
+  storage?: 'up';
+}
+
+export interface DependencyReadinessStatus {
+  database: boolean;
+  storage: boolean;
 }
 
 @Injectable()
 export class HealthService implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private ready = false;
 
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly storageService: StorageService,
+  ) {}
 
   onApplicationBootstrap(): void {
     this.ready = true;
@@ -31,8 +41,12 @@ export class HealthService implements OnApplicationBootstrap, BeforeApplicationS
     return this.ready;
   }
 
-  async isDatabaseReady(): Promise<boolean> {
-    return this.databaseService.isHealthy();
+  async checkDependencies(): Promise<DependencyReadinessStatus> {
+    const [database, storage] = await Promise.all([
+      this.databaseService.isHealthy(),
+      this.storageService.isHealthy(),
+    ]);
+    return { database, storage };
   }
 
   getLiveness(): HealthStatusData {
@@ -48,6 +62,7 @@ export class HealthService implements OnApplicationBootstrap, BeforeApplicationS
       status: 'ok',
       check: 'ready',
       database: 'up',
+      storage: 'up',
       uptimeSeconds: Number(process.uptime().toFixed(2)),
     };
   }

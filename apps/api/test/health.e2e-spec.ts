@@ -9,10 +9,12 @@ import { configureApp } from '../src/app.bootstrap.js';
 import { AppModule } from '../src/app.module.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { HealthService } from '../src/health/health.service.js';
+import { StorageService } from '../src/storage/storage.service.js';
 
 describe('Health Endpoints (E2E)', () => {
   let app: INestApplication;
-  const isHealthyMock = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+  const isDbHealthyMock = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+  const isStorageHealthyMock = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -20,9 +22,14 @@ describe('Health Endpoints (E2E)', () => {
     })
       .overrideProvider(DatabaseService)
       .useValue({
-        isHealthy: isHealthyMock,
+        isHealthy: isDbHealthyMock,
         assertConnection: vi.fn().mockResolvedValue(undefined),
         onApplicationShutdown: vi.fn().mockResolvedValue(undefined),
+      })
+      .overrideProvider(StorageService)
+      .useValue({
+        isHealthy: isStorageHealthyMock,
+        onApplicationShutdown: vi.fn(),
       })
       .compile();
 
@@ -57,8 +64,9 @@ describe('Health Endpoints (E2E)', () => {
     });
   });
 
-  it('GET /api/v1/health/ready returns 200 after bootstrap when database is healthy', async () => {
-    isHealthyMock.mockResolvedValueOnce(true);
+  it('GET /api/v1/health/ready returns 200 after bootstrap when database and storage are healthy', async () => {
+    isDbHealthyMock.mockResolvedValueOnce(true);
+    isStorageHealthyMock.mockResolvedValueOnce(true);
 
     const response = await request(app.getHttpServer())
       .get('/api/v1/health/ready')
@@ -69,20 +77,36 @@ describe('Health Endpoints (E2E)', () => {
       status: 'ok',
       check: 'ready',
       database: 'up',
+      storage: 'up',
       uptimeSeconds: expect.any(Number),
     });
     expect(response.body.meta.requestId).toBe(response.headers['x-request-id']);
   });
 
   it('GET /api/v1/health/ready returns 503 when database is unavailable while liveness remains 200', async () => {
-    isHealthyMock.mockResolvedValueOnce(false);
+    isDbHealthyMock.mockResolvedValueOnce(false);
+    isStorageHealthyMock.mockResolvedValueOnce(true);
 
     const readyResponse = await request(app.getHttpServer())
       .get('/api/v1/health/ready')
       .expect(503);
 
     expect(readyResponse.body.error.code).toBe('SERVICE_UNAVAILABLE');
-    expect(readyResponse.body.error.message).toBe('Database connection is unavailable');
+    expect(readyResponse.body.error.message).toContain('Database');
+
+    await request(app.getHttpServer()).get('/api/v1/health/live').expect(200);
+  });
+
+  it('GET /api/v1/health/ready returns 503 when object storage is unavailable while liveness remains 200', async () => {
+    isDbHealthyMock.mockResolvedValueOnce(true);
+    isStorageHealthyMock.mockResolvedValueOnce(false);
+
+    const readyResponse = await request(app.getHttpServer())
+      .get('/api/v1/health/ready')
+      .expect(503);
+
+    expect(readyResponse.body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(readyResponse.body.error.message).toContain('Object storage');
 
     await request(app.getHttpServer()).get('/api/v1/health/live').expect(200);
   });

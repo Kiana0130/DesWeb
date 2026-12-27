@@ -18,6 +18,9 @@ export class HealthStatusDataDto {
   @ApiPropertyOptional({ enum: ['up'], example: 'up' })
   database?: 'up';
 
+  @ApiPropertyOptional({ enum: ['up'], example: 'up' })
+  storage?: 'up';
+
   @ApiProperty({ example: 12.34 })
   uptimeSeconds!: number;
 }

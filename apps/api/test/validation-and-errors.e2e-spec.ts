@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { configureApp } from '../src/app.bootstrap.js';
 import { AppModule } from '../src/app.module.js';
+import { Public } from '../src/common/auth/auth.decorators.js';
 
 /**
  * Test-only DTO & controller mounted exclusively in this E2E suite
@@ -26,6 +27,7 @@ class ValidationProbeDto {
   count!: number;
 }
 
+@Public()
 @Controller('__test-probe')
 class ValidationProbeController {
   @Post('validate')

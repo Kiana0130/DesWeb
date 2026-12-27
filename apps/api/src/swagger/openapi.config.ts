@@ -14,6 +14,20 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
       'Backend REST API untuk sistem operasional toko sembako Cahaya Maspul (Website Pelanggan, Website Admin Owner, dan Aplikasi POS Android).',
     )
     .setVersion('1.0.0')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'JWT Access Token (tokenScope: WEB_ADMIN, POS_PENDING, atau POS_ACTIVE)',
+      },
+      'bearer',
+    )
+    .addCookieAuth('cm_refresh_token', {
+      type: 'apiKey',
+      in: 'cookie',
+      description: 'HttpOnly refresh token cookie untuk sesi WEB_ADMIN',
+    })
     .build();
 
   return SwaggerModule.createDocument(app, config);

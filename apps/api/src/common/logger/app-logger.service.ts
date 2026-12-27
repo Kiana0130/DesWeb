@@ -1,7 +1,7 @@
 import { ConsoleLogger, Injectable } from '@nestjs/common';
 
 const SENSITIVE_KEY_PATTERN =
-  /(password|passphrase|authorization|token|secret|pin|cookie|credential|api[-_]?key|database[-_]?url|connection[-_]?string)/i;
+  /(password|passphrase|authorization|token|secret|pin|cookie|credential|api[-_]?key|database[-_]?url|connection[-_]?string|access[-_]?key|secret[-_]?key)/i;
 
 export function redactSensitive(value: unknown, depth = 0): unknown {
   if (depth > 6 || value === null || value === undefined) {

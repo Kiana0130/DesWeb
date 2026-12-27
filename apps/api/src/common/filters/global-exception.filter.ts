@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import type { Response } from 'express';
 
 import { getRequestId, type RequestWithId } from '../constants/request-id.constant.js';
@@ -65,6 +66,26 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     const timestamp = new Date().toISOString();
     const path = request.originalUrl || request.url;
+
+    if (exception instanceof ThrottlerException) {
+      this.logger.warn({
+        event: 'rate_limit_exceeded',
+        requestId,
+        method: request.method,
+        path,
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+      });
+
+      response.status(HttpStatus.TOO_MANY_REQUESTS).json({
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Terlalu banyak percobaan. Silakan coba lagi beberapa saat lagi.',
+          requestId,
+          timestamp,
+        },
+      });
+      return;
+    }
 
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
