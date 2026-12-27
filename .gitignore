@@ -1,0 +1,30 @@
+# Environment & local secrets (never commit real secrets)
+.env
+.env.*
+!.env.example
+
+# Local keys, certificates, and secret material
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+.secrets/
+
+# Local Docker overrides and temporary artifacts
+docker-compose.override.yml
+infra/docker-compose.override.yml
+infra/.tmp/
+*.dump
+*.sql.gz
+
+# Logs
+logs/
+*.log
+
+# OS & editor temporary files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
