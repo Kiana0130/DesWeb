@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class HealthMetaDto {
   @ApiProperty({ example: 'req_0196f8f4-4c6e-7a50-98a9-6a31d7f9f2ab' })
@@ -14,6 +14,9 @@ export class HealthStatusDataDto {
 
   @ApiProperty({ enum: ['live', 'ready'], example: 'live' })
   check!: 'live' | 'ready';
+
+  @ApiPropertyOptional({ enum: ['up'], example: 'up' })
+  database?: 'up';
 
   @ApiProperty({ example: 12.34 })
   uptimeSeconds!: number;

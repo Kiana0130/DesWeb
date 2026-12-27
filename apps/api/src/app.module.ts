@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
 import { envSchema } from './config/env.schema.js';
+import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 
 @Module({
@@ -12,6 +13,7 @@ import { HealthModule } from './health/health.module.js';
       cache: true,
       validationSchema: envSchema,
     }),
+    DatabaseModule,
     HealthModule,
   ],
 })

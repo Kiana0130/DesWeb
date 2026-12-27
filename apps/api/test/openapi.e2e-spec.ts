@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configureApp } from '../src/app.bootstrap.js';
 import { AppModule } from '../src/app.module.js';
 import { envSchema } from '../src/config/env.schema.js';
+import { DatabaseModule } from '../src/database/database.module.js';
 import { HealthModule } from '../src/health/health.module.js';
 
 describe('OpenAPI 3.1.0 & Swagger (E2E)', () => {
@@ -70,6 +71,7 @@ describe('OpenAPI 3.1.0 & Swagger (E2E)', () => {
             ignoreEnvFile: true,
             validationSchema: envSchema,
           }),
+          DatabaseModule,
           HealthModule,
         ],
       }).compile();

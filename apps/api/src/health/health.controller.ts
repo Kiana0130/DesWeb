@@ -34,21 +34,29 @@ export class HealthController {
   @ApiOperation({
     summary: 'Readiness probe',
     description:
-      'Memeriksa apakah aplikasi telah selesai bootstrap dan siap menerima request (tanpa pengecekan database atau object storage pada subtahap bootstrap ini).',
+      'Memeriksa apakah aplikasi telah selesai bootstrap dan koneksi PostgreSQL siap menerima request (MinIO belum termasuk readiness pada subtahap ini).',
   })
   @ApiOkResponse({
-    description: 'Aplikasi siap menerima request.',
+    description: 'Aplikasi dan PostgreSQL siap menerima request.',
     type: HealthResponseDto,
   })
   @ApiServiceUnavailableResponse({
-    description: 'Aplikasi belum siap atau sedang melakukan shutdown.',
+    description: 'Aplikasi belum siap, sedang shutdown, atau koneksi PostgreSQL tidak tersedia.',
     type: ErrorResponseDto,
   })
-  getReadiness(@Req() req: RequestWithId): HealthResponseDto {
+  async getReadiness(@Req() req: RequestWithId): Promise<HealthResponseDto> {
     if (!this.healthService.isReady()) {
       throw new ServiceUnavailableException({
         code: 'SERVICE_UNAVAILABLE',
         message: 'Application is not ready to accept traffic',
+      });
+    }
+
+    const dbHealthy = await this.healthService.isDatabaseReady();
+    if (!dbHealthy) {
+      throw new ServiceUnavailableException({
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Database connection is unavailable',
       });
     }
 

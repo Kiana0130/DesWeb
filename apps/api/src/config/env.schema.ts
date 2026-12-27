@@ -63,6 +63,27 @@ export const envSchema = z.object({
           'CORS_ORIGINS must be a comma-separated list of explicit http/https origins (wildcard "*" is not allowed)',
       },
     ),
+  DATABASE_URL: z
+    .string({ message: 'DATABASE_URL is required' })
+    .trim()
+    .min(1, 'DATABASE_URL must not be empty')
+    .refine(
+      (raw) => {
+        try {
+          const parsed = new URL(raw);
+          return (
+            (parsed.protocol === 'postgresql:' || parsed.protocol === 'postgres:') &&
+            parsed.hostname.length > 0 &&
+            parsed.pathname.length > 1
+          );
+        } catch {
+          return false;
+        }
+      },
+      {
+        message: 'DATABASE_URL must be a valid postgresql:// or postgres:// connection URI',
+      },
+    ),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

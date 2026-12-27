@@ -8,6 +8,7 @@ describe('Environment Configuration Validation (Zod Standard Schema)', () => {
   it('accepts valid environment values and applies safe defaults', () => {
     const result = envSchema.safeParse({
       CORS_ORIGINS: 'http://localhost:5173, https://toko.example.com',
+      DATABASE_URL: 'postgresql://user:pass@127.0.0.1:5432/cahaya_maspul_dev',
     });
 
     expect(result.success).toBe(true);
@@ -15,6 +16,9 @@ describe('Environment Configuration Validation (Zod Standard Schema)', () => {
       expect(result.data.NODE_ENV).toBe('development');
       expect(result.data.HOST).toBe('127.0.0.1');
       expect(result.data.PORT).toBe(3000);
+      expect(result.data.DATABASE_URL).toBe(
+        'postgresql://user:pass@127.0.0.1:5432/cahaya_maspul_dev',
+      );
       expect(parseCorsOrigins(result.data.CORS_ORIGINS)).toEqual([
         'http://localhost:5173',
         'https://toko.example.com',
@@ -26,6 +30,7 @@ describe('Environment Configuration Validation (Zod Standard Schema)', () => {
     const result = envSchema.safeParse({
       NODE_ENV: 'staging',
       CORS_ORIGINS: 'http://localhost:5173',
+      DATABASE_URL: 'postgresql://user:pass@127.0.0.1:5432/cahaya_maspul_dev',
     });
 
     expect(result.success).toBe(false);
@@ -36,6 +41,7 @@ describe('Environment Configuration Validation (Zod Standard Schema)', () => {
       NODE_ENV: 'development',
       PORT: invalidPort,
       CORS_ORIGINS: 'http://localhost:5173',
+      DATABASE_URL: 'postgresql://user:pass@127.0.0.1:5432/cahaya_maspul_dev',
     });
 
     expect(result.success).toBe(false);
@@ -55,6 +61,26 @@ describe('Environment Configuration Validation (Zod Standard Schema)', () => {
       NODE_ENV: 'development',
       PORT: '3000',
       CORS_ORIGINS: invalidOrigins,
+      DATABASE_URL: 'postgresql://user:pass@127.0.0.1:5432/cahaya_maspul_dev',
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it.each([
+    undefined,
+    '',
+    '   ',
+    'not-a-uri',
+    'mysql://user:pass@127.0.0.1:3306/db',
+    'http://127.0.0.1:5432/db',
+    'postgresql://127.0.0.1:5432/',
+  ])('rejects missing or invalid DATABASE_URL (%s)', (invalidDbUrl) => {
+    const result = envSchema.safeParse({
+      NODE_ENV: 'development',
+      PORT: '3000',
+      CORS_ORIGINS: 'http://localhost:5173',
+      DATABASE_URL: invalidDbUrl,
     });
 
     expect(result.success).toBe(false);

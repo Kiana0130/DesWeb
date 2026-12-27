@@ -10,6 +10,7 @@ export default defineConfig({
       HOST: '127.0.0.1',
       PORT: '3000',
       CORS_ORIGINS: 'http://localhost:5173',
+      DATABASE_URL: 'postgresql://test_user:test_pass@127.0.0.1:5432/test_db',
     },
     include: ['test/**/*.e2e-spec.ts'],
     exclude: ['node_modules/**', 'dist/**'],

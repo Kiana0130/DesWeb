@@ -3,24 +3,28 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { configureApp } from '../src/app.bootstrap.js';
 import { AppModule } from '../src/app.module.js';
+import { DatabaseService } from '../src/database/database.service.js';
 import { HealthService } from '../src/health/health.service.js';
 
 describe('Health Endpoints (E2E)', () => {
   let app: INestApplication;
+  const isHealthyMock = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
 
   beforeAll(async () => {
-    process.env.NODE_ENV = 'test';
-    process.env.HOST = '127.0.0.1';
-    process.env.PORT = '3000';
-    process.env.CORS_ORIGINS = 'http://localhost:5173';
-
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(DatabaseService)
+      .useValue({
+        isHealthy: isHealthyMock,
+        assertConnection: vi.fn().mockResolvedValue(undefined),
+        onApplicationShutdown: vi.fn().mockResolvedValue(undefined),
+      })
+      .compile();
 
     app = moduleRef.createNestApplication();
     configureApp(app);
@@ -53,7 +57,9 @@ describe('Health Endpoints (E2E)', () => {
     });
   });
 
-  it('GET /api/v1/health/ready returns 200 after bootstrap and generates X-Request-Id when omitted', async () => {
+  it('GET /api/v1/health/ready returns 200 after bootstrap when database is healthy', async () => {
+    isHealthyMock.mockResolvedValueOnce(true);
+
     const response = await request(app.getHttpServer())
       .get('/api/v1/health/ready')
       .expect(200);
@@ -62,9 +68,23 @@ describe('Health Endpoints (E2E)', () => {
     expect(response.body.data).toEqual({
       status: 'ok',
       check: 'ready',
+      database: 'up',
       uptimeSeconds: expect.any(Number),
     });
     expect(response.body.meta.requestId).toBe(response.headers['x-request-id']);
+  });
+
+  it('GET /api/v1/health/ready returns 503 when database is unavailable while liveness remains 200', async () => {
+    isHealthyMock.mockResolvedValueOnce(false);
+
+    const readyResponse = await request(app.getHttpServer())
+      .get('/api/v1/health/ready')
+      .expect(503);
+
+    expect(readyResponse.body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(readyResponse.body.error.message).toBe('Database connection is unavailable');
+
+    await request(app.getHttpServer()).get('/api/v1/health/live').expect(200);
   });
 
   it('GET /api/v1/health/ready returns 503 when application enters shutdown state', async () => {
