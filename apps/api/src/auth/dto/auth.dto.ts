@@ -1,11 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
 
@@ -76,4 +79,47 @@ export class LogoutDto {
   @IsString()
   @IsNotEmpty()
   refreshToken?: string;
+}
+
+export class SetOwnerPinDto {
+  @ApiProperty({ description: 'Password akun OWNER aktif untuk verifikasi ulang.' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  currentPassword!: string;
+
+  @ApiProperty({ example: '482916', description: 'PIN persetujuan Owner tepat 6 digit angka.' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'PIN Owner harus tepat 6 digit angka.' })
+  pin!: string;
+
+  @ApiProperty({ example: '482916', description: 'Konfirmasi PIN 6 digit (harus cocok dengan pin).' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Konfirmasi PIN Owner harus tepat 6 digit angka.' })
+  confirmPin!: string;
+}
+
+export class OwnerApprovalDto {
+  @ApiProperty({ example: '482916', description: 'PIN 6 digit Owner yang dimasukkan di perangkat POS.' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'PIN Owner harus tepat 6 digit angka.' })
+  ownerPin!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'UUID satuan jual target override harga.' })
+  @IsUUID()
+  productUnitId!: string;
+
+  @ApiProperty({
+    example: 14000,
+    description: 'Harga akhir per satuan (integer Rupiah > 0) yang dimintakan persetujuan.',
+  })
+  @IsInt()
+  @Min(1)
+  finalUnitPrice!: number;
+
+  @ApiPropertyOptional({ example: 'Harga khusus pelanggan grosir', maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }

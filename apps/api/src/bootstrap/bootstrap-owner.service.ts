@@ -109,9 +109,9 @@ export async function bootstrapInitialOwnerWithPool(
         storeName,
         maxActivePosDevices: 5,
         timezone: 'Asia/Makassar',
-        priceOverridePolicyMode: null, // OPEN-02
-        maxCashierDiscountPct: null, // OPEN-03
-        maxCashierDiscountAmount: null, // OPEN-03
+        priceOverridePolicyMode: 'OWNER_PIN', // OPEN-02 DECIDED
+        maxCashierDiscountPct: '5.00', // OPEN-03 DECIDED
+        maxCashierDiscountAmount: null, // opsional
         updatedBy: createdOwner.id,
       });
       storeSettingsCreated = true;

@@ -547,8 +547,8 @@ describe('Tahap 6 — Auth, RBAC, Users, Settings & Device Enrollment (Real Post
       .send({ maxActivePosDevices: 6, address: 'Kaliorang' })
       .expect(200);
     expect(raiseRes.body.data.maxActivePosDevices).toBe(6);
-    expect(raiseRes.body.data.priceOverridePolicyMode).toBeNull();
-    expect(raiseRes.body.data.maxCashierDiscountPct).toBeNull();
+    expect(raiseRes.body.data.priceOverridePolicyMode).toBe('OWNER_PIN');
+    expect(raiseRes.body.data.maxCashierDiscountPct).toBe('5.00');
     expect(raiseRes.body.data.maxCashierDiscountAmount).toBeNull();
   });
 

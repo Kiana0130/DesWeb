@@ -114,36 +114,38 @@ describe('PostgreSQL 16 Batch 1 Migration, Constraints & Composite FKs (Integrat
       const report = await checkBatch1Schema(disposableUrl);
 
       expect(report.connected).toBe(true);
-      expect(report.appliedMigrationsCount).toBe(1);
+      expect(report.appliedMigrationsCount).toBe(3);
       expect(report.pgTrgmEnabled).toBe(true);
       expect(report.missingTables).toEqual([]);
       expect(report.presentTables).toHaveLength(11);
       expect([...report.presentTables].sort()).toEqual([...BATCH1_TABLES].sort());
       expect(report.compositeFkPresent).toBe(true);
-      expect(report.partialUniqueIndexesPresent).toEqual([
-        'idx_products_name_trgm',
-        'uq_product_codes_active_code',
-        'uq_product_units_default_web',
-      ]);
+      expect(report.partialUniqueIndexesPresent).toEqual(
+        expect.arrayContaining([
+          'idx_products_name_trgm',
+          'uq_product_codes_active_code',
+          'uq_product_units_default_web',
+        ]),
+      );
 
-      // Ensure no Batch 2 tables were accidentally created
+      // Batch 1 (11) + Batch 2 & Hardening (13) = 24 tables total
       const allTables = await testPool.query<{ tablename: string }>(
         `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`,
       );
-      expect(allTables.rows).toHaveLength(11);
+      expect(allTables.rows).toHaveLength(24);
     });
 
     it('is idempotent when running migrations a second time', async () => {
       await expect(runMigrations(disposableUrl)).resolves.toBeUndefined();
 
       const report = await checkBatch1Schema(disposableUrl);
-      expect(report.appliedMigrationsCount).toBe(1);
+      expect(report.appliedMigrationsCount).toBe(3);
       expect(report.presentTables).toHaveLength(11);
     });
   });
 
   describe('B. Store Settings Singleton & Defaults', () => {
-    it('applies default max_active_pos_devices=5, timezone=Asia/Makassar, allows NULL open policies, and enforces singleton + bounds', async () => {
+    it('applies default max_active_pos_devices=5, timezone=Asia/Makassar, OPEN-02/03 defaults, and enforces singleton + bounds', async () => {
       const [inserted] = await db
         .insert(schema.storeSettings)
         .values({ storeName: 'Cahaya Maspul' })
@@ -152,8 +154,8 @@ describe('PostgreSQL 16 Batch 1 Migration, Constraints & Composite FKs (Integrat
       expect(inserted.singletonGuard).toBe(true);
       expect(inserted.maxActivePosDevices).toBe(5);
       expect(inserted.timezone).toBe('Asia/Makassar');
-      expect(inserted.priceOverridePolicyMode).toBeNull();
-      expect(inserted.maxCashierDiscountPct).toBeNull();
+      expect(inserted.priceOverridePolicyMode).toBe('OWNER_PIN');
+      expect(inserted.maxCashierDiscountPct).toBe('5.00');
       expect(inserted.maxCashierDiscountAmount).toBeNull();
 
       // Reject second row (singleton_guard UNIQUE)
@@ -620,7 +622,7 @@ describe('PostgreSQL 16 Batch 1 Migration, Constraints & Composite FKs (Integrat
       await runMigrations(disposableUrl);
       const report = await checkBatch1Schema(disposableUrl);
       expect(report.missingTables).toEqual([]);
-      expect(report.appliedMigrationsCount).toBe(1);
+      expect(report.appliedMigrationsCount).toBe(3);
     });
   });
 });

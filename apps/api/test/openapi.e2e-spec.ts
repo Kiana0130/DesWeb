@@ -45,9 +45,10 @@ describe('OpenAPI 3.1.0 & Swagger (E2E)', () => {
     expect(spec.info.title).toBe('Cahaya Maspul API');
     expect(spec.info.version).toBe('1.0.0');
 
-    // Health
+    // Health & Monitoring
     expect(spec.paths['/api/v1/health/live']?.get).toBeDefined();
     expect(spec.paths['/api/v1/health/ready']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/health/monitoring']?.get).toBeDefined();
 
     // Auth, Users, Devices, Settings
     expect(spec.paths['/api/v1/auth/login']?.post).toBeDefined();
@@ -84,10 +85,40 @@ describe('OpenAPI 3.1.0 & Swagger (E2E)', () => {
     expect(spec.paths['/api/v1/public/products']?.get).toBeDefined();
     expect(spec.paths['/api/v1/public/products/{idOrSlug}']?.get).toBeDefined();
 
-    // Verify no public owner registration or Phase 2 endpoints leaked
+    // Phase 2 endpoints documented
+    expect(spec.paths['/api/v1/auth/owner-pin']?.put).toBeDefined();
+    expect(spec.paths['/api/v1/auth/owner-approval']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/stock-pools']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/inventory/opening-balance']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/inventory/adjustments']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/inventory/package-breaks']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/inventory/reconcile']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/purchases']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/purchases/{id}/receive']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/pos/sync/catalog']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/pos/lookup/code/{code}']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/pos/cart/validate']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/pos/sales']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/pos/sales/{id}/returns']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/public/web-orders']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/web-orders/{id}/status']?.patch).toBeDefined();
+    expect(spec.paths['/api/v1/web-orders/{id}/payments']?.post).toBeDefined();
+    expect(spec.paths['/api/v1/payments/{id}/confirm']?.patch).toBeDefined();
+    expect(spec.paths['/api/v1/payments/{id}/cancel']?.patch).toBeDefined();
+
+    // Phase 6A Reporting & Read-Only Audit Logs documented
+    expect(spec.paths['/api/v1/reports/sales-summary']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/reports/sales-by-product']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/reports/sales-by-cashier']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/reports/payments-cash-flow']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/reports/hpp-gross-profit']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/reports/inventory-valuation']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/reports/reconciliation-status']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/audit-logs']?.get).toBeDefined();
+    expect(spec.paths['/api/v1/audit-logs/{id}']?.get).toBeDefined();
+
+    // Still zero public Owner registration endpoint
     expect(spec.paths['/api/v1/auth/register']).toBeUndefined();
-    expect(spec.paths['/api/v1/auth/owner-approval']).toBeUndefined();
-    expect(spec.paths['/api/v1/pos/sales']).toBeUndefined();
 
     const validation = await validateOpenApi(spec);
     expect(validation.errors ?? []).toEqual([]);

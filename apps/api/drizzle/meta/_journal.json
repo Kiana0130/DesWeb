@@ -8,6 +8,20 @@
       "when": 1766842000000,
       "tag": "0000_batch1_core_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1766849200000,
+      "tag": "0001_batch2_operations_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1766852400000,
+      "tag": "0002_owner_approval_token_consumptions",
+      "breakpoints": true
     }
   ]
 }

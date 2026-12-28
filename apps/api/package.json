@@ -14,6 +14,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/database/scripts/run-migrations.js",
     "db:rollback:batch1": "node dist/database/scripts/rollback-batch1.js",
+    "db:rollback:batch2": "node dist/database/scripts/rollback-batch2.js",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",

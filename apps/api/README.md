@@ -2,7 +2,7 @@
 
 Backend REST API untuk sistem operasional toko sembako **Cahaya Maspul**, dibangun dengan **NestJS 12 (Native ESM)**, **TypeScript strict mode**, validasi environment **Zod Standard Schema**, structured JSON logging, **PostgreSQL 16 + Drizzle ORM `0.45.x`**, **MinIO S3-compatible Object Storage**, dan dokumentasi **OpenAPI 3.1.0**.
 
-> **Status Fase 1 (Tahap 1–7):** Fondasi API + PostgreSQL Batch 1 (11 tabel) + Initial Owner Bootstrap CLI (`bootstrap:owner`) + Auth/JWT/Refresh Token Rotation/RBAC/Users/Settings/Device Enrollment + Modul Katalog (Kategori, Produk `SHARED`/`SEPARATE`, Multi-Satuan, Riwayat Harga append-only, Barcode/QR Internal, Upload/Hapus Foto MinIO dengan sanitasi EXIF & signed URL, Katalog Publik) + Combined Readiness (PostgreSQL + MinIO). Modul Fase 2 (inventaris/MWA, POS checkout, web order, payments, idempotency) dan keputusan `OPEN-02`/`OPEN-03` belum diimplementasikan.
+> **Status (Fase 1, Fase 2 & Fase 6A Pra-Deployment):** Fondasi API + PostgreSQL Batch 1 & Batch 2 + Migrasi Hardening `0002` (`owner_approval_token_consumptions`) + Initial Owner Bootstrap CLI + Auth/JWT/RBAC/Devices + Modul Katalog & MinIO + Engine Inventaris/MWA/Rekonsiliasi + Two-Phase Idempotency + Payments Ledger + POS Checkout/Approval/Retur + Siklus Web Orders + **Modul Laporan Owner (7 endpoint), Read-Only Audit Logs, Owner Health Monitoring, CORS & Production Env Hardening**. Deployment produksi & off-site backup tetap menunggu keputusan Owner (`OPEN-01` & `OPEN-07`).
 
 ## Prasyarat
 
@@ -42,6 +42,9 @@ Variabel wajib:
 - `S3_BUCKET`: nama bucket privat (default `cahaya-maspul-media`)
 - `S3_FORCE_PATH_STYLE`: `true` untuk MinIO
 - `S3_SIGNED_URL_TTL_SECONDS`: masa berlaku signed URL foto dalam detik (default `900` = 15 menit)
+- `RETENTION_IDEMPOTENCY_DAYS`, `RETENTION_REFRESH_TOKENS_DAYS`, `RETENTION_APPROVAL_TOKENS_DAYS`: ambang hari (default `30`, rentang `7..3650`) untuk script `infra/backup/retention-dry-run.mjs` (**dry-run only** sementara `OPEN-07` menunggu keputusan Owner)
+
+Pada `NODE_ENV=production`, validasi startup juga menolak `JWT_SECRET` placeholder, `CORS_ORIGINS` non-HTTPS atau `localhost`/`127.0.0.1`, serta kredensial default `minioadmin`.
 
 Aplikasi gagal saat startup apabila konfigurasi environment wajib tidak valid.
 
@@ -144,9 +147,9 @@ Semua `stockPools` awal dibuat atomik dengan saldo `0.000` (`on_hand_qty = 0`, `
 
 Asumsi default `HOST=127.0.0.1` dan `PORT=3000`:
 
-- **Health:** `GET /api/v1/health/live`, `GET /api/v1/health/ready` (PostgreSQL + MinIO)
-- **Public:** `GET /api/v1/public/store-profile`, `GET /api/v1/public/categories`, `GET /api/v1/public/products`, `GET /api/v1/public/products/:idOrSlug`
-- **Auth:** `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/session/upgrade`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`
+- **Health & Monitoring:** `GET /api/v1/health/live`, `GET /api/v1/health/ready` (PostgreSQL + MinIO), `GET /api/v1/health/monitoring` (`OWNER` only)
+- **Public:** `GET /api/v1/public/store-profile`, `GET /api/v1/public/categories`, `GET /api/v1/public/products`, `GET /api/v1/public/products/:idOrSlug`, `POST /api/v1/public/web-orders`
+- **Auth & Approval:** `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/session/upgrade`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `PUT /api/v1/auth/owner-pin`, `POST /api/v1/auth/owner-approval`
 - **Users (Owner):** `GET /api/v1/users`, `POST /api/v1/users`, `PATCH /api/v1/users/:id`
 - **Devices (Owner):** `GET /api/v1/devices`, `POST /api/v1/devices/:id/activate`, `POST /api/v1/devices/:id/revoke`
 - **Settings (Owner):** `GET /api/v1/settings`, `PATCH /api/v1/settings`
@@ -156,5 +159,12 @@ Asumsi default `HOST=127.0.0.1` dan `PORT=3000`:
   - `POST/DELETE /api/v1/products/:id/image`
   - `POST /api/v1/products/:id/units`, `PATCH /api/v1/product-units/:unitId`, `GET /api/v1/product-units/:unitId/price-histories`
   - `POST /api/v1/product-units/:unitId/codes`, `PATCH/DELETE /api/v1/product-codes/:codeId`
+- **Inventory & Purchases (Owner):** `GET /api/v1/inventory/stock-pools`, `GET /api/v1/inventory/stock-movements`, `POST /api/v1/inventory/opening-balance`, `POST /api/v1/inventory/adjustments`, `POST /api/v1/inventory/package-breaks`, `GET /api/v1/inventory/alerts/low-stock`, `GET /api/v1/inventory/shopping-list`, `POST /api/v1/inventory/reconcile`, `GET/POST /api/v1/purchases`, `POST /api/v1/purchases/:id/receive`
+- **POS (`POS_ACTIVE` / `OWNER`):** `GET /api/v1/pos/sync/catalog`, `GET /api/v1/pos/lookup/code/:code`, `POST /api/v1/pos/cart/validate`, `POST /api/v1/pos/sales`, `GET /api/v1/pos/sales`, `GET /api/v1/pos/sales/:id/receipt`, `POST /api/v1/pos/sales/:id/returns` (`OWNER`)
+- **Web Orders & Payments (Owner):** `GET /api/v1/web-orders`, `GET /api/v1/web-orders/:id`, `PATCH /api/v1/web-orders/:id/status`, `POST /api/v1/web-orders/:id/payments`, `PATCH /api/v1/payments/:id/confirm`, `PATCH /api/v1/payments/:id/cancel`
+- **Reports & Audit Logs (Owner Read-Only — Fase 6A):**
+  - `GET /api/v1/reports/sales-summary`, `GET /api/v1/reports/sales-by-product`, `GET /api/v1/reports/sales-by-cashier`, `GET /api/v1/reports/payments-cash-flow`, `GET /api/v1/reports/hpp-gross-profit`, `GET /api/v1/reports/inventory-valuation`, `GET /api/v1/reports/reconciliation-status`
+  - `GET /api/v1/audit-logs`, `GET /api/v1/audit-logs/:id`
+- **Local Backup, Restore & Retention Dry-Run:** Lihat [`infra/backup/README.md`](../../infra/backup/README.md).
 - **Swagger UI (non-production):** `http://127.0.0.1:3000/docs`
 - **Raw OpenAPI 3.1.0 JSON (non-production):** `http://127.0.0.1:3000/docs-json`

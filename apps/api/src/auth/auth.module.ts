@@ -5,6 +5,7 @@ import { JwtModule } from '@nestjs/jwt';
 import type { EnvConfig } from '../config/env.schema.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { OwnerApprovalService } from './owner-approval.service.js';
 
 @Module({
   imports: [
@@ -20,7 +21,7 @@ import { AuthService } from './auth.service.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
-  exports: [AuthService],
+  providers: [AuthService, OwnerApprovalService],
+  exports: [AuthService, OwnerApprovalService],
 })
 export class AuthModule {}

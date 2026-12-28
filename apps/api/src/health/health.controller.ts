@@ -1,18 +1,24 @@
 import { Controller, Get, Req, ServiceUnavailableException } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 
-import { Public } from '../common/auth/auth.decorators.js';
+import { Public, Roles, TokenScopes } from '../common/auth/auth.decorators.js';
 import { getRequestId, type RequestWithId } from '../common/constants/request-id.constant.js';
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
 import { HealthResponseDto } from './dto/health-response.dto.js';
 import { HealthService } from './health.service.js';
 
 @ApiTags('Health')
-@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
+  @Public()
   @Get('live')
   @ApiOperation({
     summary: 'Liveness probe',
@@ -32,6 +38,7 @@ export class HealthController {
     };
   }
 
+  @Public()
   @Get('ready')
   @ApiOperation({
     summary: 'Readiness probe',
@@ -74,6 +81,25 @@ export class HealthController {
 
     return {
       data: this.healthService.getReadiness(),
+      meta: {
+        requestId: getRequestId(req),
+        timestamp: new Date().toISOString(),
+      },
+    };
+  }
+
+  @Get('monitoring')
+  @Roles('OWNER')
+  @TokenScopes('WEB_ADMIN')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: 'Status monitoring operasional sistem (khusus OWNER, tanpa informasi rahasia)',
+  })
+  @ApiOkResponse({ description: 'Ringkasan kesehatan dependency, scheduled job, memori, dan disk.' })
+  async getMonitoring(@Req() req: RequestWithId) {
+    const data = await this.healthService.getOwnerMonitoringStatus();
+    return {
+      data,
       meta: {
         requestId: getRequestId(req),
         timestamp: new Date().toISOString(),

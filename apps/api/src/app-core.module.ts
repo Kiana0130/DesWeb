@@ -14,9 +14,15 @@ import type { EnvConfig } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DevicesModule } from './devices/devices.module.js';
 import { HealthModule } from './health/health.module.js';
+import { IdempotencyModule } from './idempotency/idempotency.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
+import { PosModule } from './pos/pos.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
+import { WebOrdersModule } from './web-orders/web-orders.module.js';
 
 @Module({
   imports: [
@@ -32,12 +38,18 @@ import { UsersModule } from './users/users.module.js';
     }),
     DatabaseModule,
     StorageModule,
+    IdempotencyModule,
     HealthModule,
     AuthModule,
     UsersModule,
     DevicesModule,
     SettingsModule,
     CatalogModule,
+    InventoryModule,
+    PaymentsModule,
+    PosModule,
+    WebOrdersModule,
+    ReportsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

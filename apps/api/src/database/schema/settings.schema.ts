@@ -29,8 +29,12 @@ export const storeSettings = pgTable(
     receiptHeader: text('receipt_header'),
     receiptFooter: text('receipt_footer'),
     maxActivePosDevices: integer('max_active_pos_devices').notNull().default(5),
-    priceOverridePolicyMode: varchar('price_override_policy_mode', { length: 32 }),
-    maxCashierDiscountPct: numeric('max_cashier_discount_pct', { precision: 5, scale: 2 }),
+    priceOverridePolicyMode: varchar('price_override_policy_mode', { length: 32 }).default(
+      'OWNER_PIN',
+    ),
+    maxCashierDiscountPct: numeric('max_cashier_discount_pct', { precision: 5, scale: 2 }).default(
+      '5.00',
+    ),
     maxCashierDiscountAmount: bigint('max_cashier_discount_amount', { mode: 'number' }),
     timezone: varchar('timezone', { length: 64 }).notNull().default('Asia/Makassar'),
     updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'restrict' }),

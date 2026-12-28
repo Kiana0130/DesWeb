@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -10,6 +11,7 @@ import type { Pool } from 'pg';
 
 import { insertAuditLog } from '../common/audit/audit-log.util.js';
 import type { AuthenticatedUser } from '../common/auth/auth.types.js';
+import { formatScaled2, parseScaled2 } from '../common/utils/decimal.util.js';
 import { DRIZZLE_DB, PG_POOL } from '../database/database.constants.js';
 import type { DrizzleDb } from '../database/database.provider.js';
 import * as schema from '../database/schema/index.js';
@@ -81,12 +83,13 @@ export class SettingsService {
         id: string;
         store_name: string;
         max_active_pos_devices: number;
+        max_cashier_discount_pct: string | null;
         address: string | null;
         phone: string | null;
         whatsapp: string | null;
         opening_hours: string | null;
       }>(
-        `SELECT id, store_name, max_active_pos_devices, address, phone, whatsapp, opening_hours
+        `SELECT id, store_name, max_active_pos_devices, max_cashier_discount_pct, address, phone, whatsapp, opening_hours
          FROM store_settings
          WHERE singleton_guard = true
          FOR UPDATE`,
@@ -131,6 +134,17 @@ export class SettingsService {
       if (dto.maxActivePosDevices !== undefined) {
         updateValues.maxActivePosDevices = dto.maxActivePosDevices;
       }
+      if (dto.maxCashierDiscountPct !== undefined) {
+        const pct2 = parseScaled2(dto.maxCashierDiscountPct);
+        if (pct2 < 0n || pct2 > 10_000n) {
+          await client.query('ROLLBACK');
+          throw new BadRequestException({
+            code: 'VALIDATION_ERROR',
+            message: 'maxCashierDiscountPct harus berada di antara 0.00 dan 100.00.',
+          });
+        }
+        updateValues.maxCashierDiscountPct = formatScaled2(pct2);
+      }
 
       const [updated] = await txDb
         .update(schema.storeSettings)
@@ -148,6 +162,7 @@ export class SettingsService {
         beforeData: {
           storeName: current.store_name,
           maxActivePosDevices: current.max_active_pos_devices,
+          maxCashierDiscountPct: current.max_cashier_discount_pct,
           address: current.address,
           phone: current.phone,
           whatsapp: current.whatsapp,
@@ -156,6 +171,7 @@ export class SettingsService {
         afterData: {
           storeName: updated.storeName,
           maxActivePosDevices: updated.maxActivePosDevices,
+          maxCashierDiscountPct: updated.maxCashierDiscountPct,
           address: updated.address,
           phone: updated.phone,
           whatsapp: updated.whatsapp,

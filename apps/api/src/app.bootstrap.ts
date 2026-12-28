@@ -55,13 +55,29 @@ export function configureApp(app: INestApplication): {
   const port = configService.get('PORT', { infer: true });
   const corsOrigins = parseCorsOrigins(configService.get('CORS_ORIGINS', { infer: true }));
 
+  const httpAdapterInstance = app.getHttpAdapter().getInstance() as {
+    set?: (setting: string, val: unknown) => void;
+  };
+  if (typeof httpAdapterInstance?.set === 'function') {
+    // Percayai 1 hop reverse proxy (Caddy/TLS) agar req.ip untuk rate limiter akurat.
+    httpAdapterInstance.set('trust proxy', 1);
+  }
+
   app.use(cookieParser());
   app.setGlobalPrefix(API_GLOBAL_PREFIX);
 
   app.enableCors({
     origin: corsOrigins,
     credentials: true,
-    exposedHeaders: ['X-Request-Id'],
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Idempotency-Key',
+      'X-Device-Id',
+      'X-Request-Id',
+    ],
+    exposedHeaders: ['X-Request-Id', 'X-Idempotent-Replayed', 'Retry-After'],
   });
 
   app.useGlobalPipes(

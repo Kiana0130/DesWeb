@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { checkBatch1Schema } from '../migrator.js';
+import { checkSchema } from '../migrator.js';
 
 function loadLocalEnvIfPresent(): void {
   const envPath = resolve(import.meta.dirname, '../../../.env');
@@ -19,14 +19,16 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const report = await checkBatch1Schema(databaseUrl);
+  const report = await checkSchema(databaseUrl);
   process.stdout.write(JSON.stringify({ event: 'database_schema_check', ...report }) + '\n');
 
   if (
     !report.connected ||
     report.missingTables.length > 0 ||
+    report.missingBatch2Tables.length > 0 ||
     !report.pgTrgmEnabled ||
-    !report.compositeFkPresent
+    !report.compositeFkPresent ||
+    report.missingBatch2CompositeFks.length > 0
   ) {
     process.exit(1);
   }

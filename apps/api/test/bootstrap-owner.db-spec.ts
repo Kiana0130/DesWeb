@@ -108,8 +108,8 @@ describe('Tahap 5 — Initial Owner Bootstrap (Real PostgreSQL 16)', () => {
       expect(settingsRows[0].singletonGuard).toBe(true);
       expect(settingsRows[0].maxActivePosDevices).toBe(5);
       expect(settingsRows[0].timezone).toBe('Asia/Makassar');
-      expect(settingsRows[0].priceOverridePolicyMode).toBeNull();
-      expect(settingsRows[0].maxCashierDiscountPct).toBeNull();
+      expect(settingsRows[0].priceOverridePolicyMode).toBe('OWNER_PIN');
+      expect(settingsRows[0].maxCashierDiscountPct).toBe('5.00');
       expect(settingsRows[0].maxCashierDiscountAmount).toBeNull();
 
       const audits = await db

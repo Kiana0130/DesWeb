@@ -137,6 +137,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
       }
 
+      if (code === 'IDEMPOTENCY_IN_PROGRESS') {
+        response.setHeader('Retry-After', '2');
+      }
+
       const body: ApiErrorResponse = {
         error: {
           code,

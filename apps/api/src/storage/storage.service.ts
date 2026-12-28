@@ -67,6 +67,7 @@ function isBucketNotFoundError(error: unknown): boolean {
 export class StorageService implements OnApplicationShutdown {
   private readonly logger = new Logger(StorageService.name);
   private readonly client: S3Client;
+  private readonly signingClient: S3Client;
   private readonly bucket: string;
   private readonly defaultSignedUrlTtlSeconds: number;
   private bucketEnsured = false;
@@ -77,20 +78,40 @@ export class StorageService implements OnApplicationShutdown {
       infer: true,
     });
 
+    const endpoint = this.configService.get('S3_ENDPOINT', { infer: true });
+    const publicEndpoint = this.configService.get('S3_PUBLIC_ENDPOINT', { infer: true });
+    const region = this.configService.get('S3_REGION', { infer: true });
+    const forcePathStyle = this.configService.get('S3_FORCE_PATH_STYLE', { infer: true });
+    const credentials = {
+      accessKeyId: this.configService.get('S3_ACCESS_KEY', { infer: true }),
+      secretAccessKey: this.configService.get('S3_SECRET_KEY', { infer: true }),
+    };
+
     this.client = new S3Client({
-      endpoint: this.configService.get('S3_ENDPOINT', { infer: true }),
-      region: this.configService.get('S3_REGION', { infer: true }),
-      forcePathStyle: this.configService.get('S3_FORCE_PATH_STYLE', { infer: true }),
-      credentials: {
-        accessKeyId: this.configService.get('S3_ACCESS_KEY', { infer: true }),
-        secretAccessKey: this.configService.get('S3_SECRET_KEY', { infer: true }),
-      },
+      endpoint,
+      region,
+      forcePathStyle,
+      credentials,
       maxAttempts: 2,
     });
+
+    this.signingClient =
+      publicEndpoint && publicEndpoint !== endpoint
+        ? new S3Client({
+            endpoint: publicEndpoint,
+            region,
+            forcePathStyle,
+            credentials,
+            maxAttempts: 1,
+          })
+        : this.client;
   }
 
   onApplicationShutdown(): void {
     this.client.destroy();
+    if (this.signingClient !== this.client) {
+      this.signingClient.destroy();
+    }
   }
 
   getBucketName(): string {
@@ -307,7 +328,7 @@ export class StorageService implements OnApplicationShutdown {
 
     const ttl = expiresInSeconds ?? this.defaultSignedUrlTtlSeconds;
     return getSignedUrl(
-      this.client,
+      this.signingClient,
       new GetObjectCommand({
         Bucket: this.bucket,
         Key: objectKey,

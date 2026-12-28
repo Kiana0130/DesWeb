@@ -113,6 +113,42 @@ describe('Environment Configuration Validation (Zod Standard Schema)', () => {
     expect(envSchema.safeParse({ ...VALID_BASE_ENV, S3_SECRET_KEY: '' }).success).toBe(false);
   });
 
+  it('validates optional S3_PUBLIC_ENDPOINT and enforces https:// in production', () => {
+    const devResult = envSchema.safeParse({
+      ...VALID_BASE_ENV,
+      S3_PUBLIC_ENDPOINT: 'https://media.cahayamaspul.my.id',
+    });
+    expect(devResult.success).toBe(true);
+
+    const invalidUrl = envSchema.safeParse({
+      ...VALID_BASE_ENV,
+      S3_PUBLIC_ENDPOINT: 'not-a-url',
+    });
+    expect(invalidUrl.success).toBe(false);
+
+    const prodHttp = envSchema.safeParse({
+      ...VALID_BASE_ENV,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://cahayamaspul.my.id',
+      JWT_SECRET: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0',
+      S3_ACCESS_KEY: 'cahaya_maspul_s3_prod',
+      S3_SECRET_KEY: 'super_secret_prod_s3_key_2026',
+      S3_PUBLIC_ENDPOINT: 'http://media.cahayamaspul.my.id',
+    });
+    expect(prodHttp.success).toBe(false);
+
+    const prodHttps = envSchema.safeParse({
+      ...VALID_BASE_ENV,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://cahayamaspul.my.id',
+      JWT_SECRET: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0',
+      S3_ACCESS_KEY: 'cahaya_maspul_s3_prod',
+      S3_SECRET_KEY: 'super_secret_prod_s3_key_2026',
+      S3_PUBLIC_ENDPOINT: 'https://media.cahayamaspul.my.id',
+    });
+    expect(prodHttps.success).toBe(true);
+  });
+
   it('fails NestJS ConfigModule startup when environment variables are invalid', async () => {
     const previousEnv = {
       NODE_ENV: process.env.NODE_ENV,

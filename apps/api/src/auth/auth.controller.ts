@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Put,
   Req,
   Res,
   UseGuards,
@@ -21,7 +22,7 @@ import {
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 
-import { CurrentUser, Public, TokenScopes } from '../common/auth/auth.decorators.js';
+import { CurrentUser, Public, RequireActiveDevice, Roles, TokenScopes } from '../common/auth/auth.decorators.js';
 import {
   type AuthenticatedUser,
   DEVICE_ID_HEADER,
@@ -31,7 +32,14 @@ import { getRequestId, type RequestWithId } from '../common/constants/request-id
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
 import type { EnvConfig } from '../config/env.schema.js';
 import { AuthService } from './auth.service.js';
-import { LoginDto, LogoutDto, RefreshTokenDto } from './dto/auth.dto.js';
+import {
+  LoginDto,
+  LogoutDto,
+  OwnerApprovalDto,
+  RefreshTokenDto,
+  SetOwnerPinDto,
+} from './dto/auth.dto.js';
+import { OwnerApprovalService } from './owner-approval.service.js';
 
 type RequestWithCookies = RequestWithId & {
   cookies?: Record<string, string | undefined>;
@@ -42,6 +50,7 @@ type RequestWithCookies = RequestWithId & {
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
+    private readonly ownerApprovalService: OwnerApprovalService,
     private readonly configService: ConfigService<EnvConfig, true>,
   ) {}
 
@@ -258,6 +267,69 @@ export class AuthController {
 
     return {
       data: { loggedOut: true },
+      meta: {
+        requestId: getRequestId(req),
+        timestamp: new Date().toISOString(),
+      },
+    };
+  }
+
+  @Put('owner-pin')
+  @Roles('OWNER')
+  @TokenScopes('WEB_ADMIN')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: 'Atur atau ubah PIN persetujuan 6 digit khusus OWNER (OPEN-02)',
+    description:
+      'Memerlukan verifikasi ulang password akun OWNER aktif. PIN di-hash dengan Argon2id ke users.pin_hash dan dicatat di audit_logs tanpa pernah menyimpan atau mengembalikan PIN/hash.',
+  })
+  @ApiResponse({ status: 200, description: 'PIN Owner berhasil diatur.' })
+  @ApiResponse({ status: 401, description: 'Password saat ini salah.', type: ErrorResponseDto })
+  @ApiResponse({ status: 403, description: 'Bukan akun OWNER.', type: ErrorResponseDto })
+  async setOwnerPin(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: SetOwnerPinDto,
+    @Req() req: RequestWithCookies,
+  ) {
+    const data = await this.ownerApprovalService.setOwnerPin(actor, dto);
+    return {
+      data,
+      meta: {
+        requestId: getRequestId(req),
+        timestamp: new Date().toISOString(),
+      },
+    };
+  }
+
+  @Post('owner-approval')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Roles('OWNER', 'CASHIER')
+  @TokenScopes('POS_ACTIVE')
+  @RequireActiveDevice()
+  @ApiBearerAuth('bearer')
+  @ApiHeader({
+    name: 'X-Device-Id',
+    required: true,
+    description: 'UUID v4 perangkat POS aktif',
+  })
+  @ApiOperation({
+    summary: 'Verifikasi PIN 6 digit Owner pada perangkat POS untuk persetujuan override harga (OPEN-02)',
+    description:
+      'Menerbitkan approvalToken sekali pakai berumur pendek terikat ke perangkat, kasir, satuan produk, dan harga target tanpa membuat sesi login Owner. Rate-limited ketat dan mencatat audit sukses maupun gagal.',
+  })
+  @ApiResponse({ status: 200, description: 'PIN valid; approvalToken diterbitkan.' })
+  @ApiResponse({ status: 401, description: 'PIN Owner salah (INVALID_OWNER_PIN).', type: ErrorResponseDto })
+  @ApiResponse({ status: 409, description: 'PIN Owner belum diatur (OWNER_PIN_NOT_SET).', type: ErrorResponseDto })
+  @ApiResponse({ status: 429, description: 'Batas percobaan PIN terlampaui (RATE_LIMITED).', type: ErrorResponseDto })
+  async ownerApproval(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: OwnerApprovalDto,
+    @Req() req: RequestWithCookies,
+  ) {
+    const data = await this.ownerApprovalService.issueOwnerApprovalToken(actor, dto);
+    return {
+      data,
       meta: {
         requestId: getRequestId(req),
         timestamp: new Date().toISOString(),

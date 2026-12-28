@@ -43,3 +43,27 @@ export async function verifyPassword(passwordHash: string, plainPassword: string
     return false;
   }
 }
+
+export const OWNER_PIN_PATTERN = /^\d{6}$/;
+
+export function assertValidOwnerPin(pin: string): void {
+  if (typeof pin !== 'string' || !OWNER_PIN_PATTERN.test(pin)) {
+    throw new Error('PIN Owner harus tepat 6 digit angka.');
+  }
+}
+
+export async function hashPin(plainPin: string): Promise<string> {
+  assertValidOwnerPin(plainPin);
+  return argon2.hash(plainPin, ARGON2_OPTIONS);
+}
+
+export async function verifyPin(pinHash: string, plainPin: string): Promise<boolean> {
+  if (!pinHash || typeof plainPin !== 'string' || !OWNER_PIN_PATTERN.test(plainPin)) {
+    return false;
+  }
+  try {
+    return await argon2.verify(pinHash, plainPin);
+  } catch {
+    return false;
+  }
+}
