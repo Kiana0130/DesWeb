@@ -1,8 +1,8 @@
 # Business Rules — Cahaya Maspul
 
-> **Versi:** 1.3 (Revisi Final Fase 0)  
-> **Status:** Menunggu persetujuan akhir Owner untuk poin bertanda `OPEN-01` s.d. `OPEN-07`  
-> **Sumber acuan:** `prd.md`, `agent.md`, keputusan Owner Fase 0 (27 Desember 2026), dan revisi teknis Fase 0 v1.1–v1.3  
+> **Versi:** 1.9 (Keputusan Owner `OPEN-01` — VPS NVMe Jakarta 1 GB RAM Skema A + Domain `.my.id` + Off-Site Backup Google Drive)\
+> **Status:** `OPEN-01`, `OPEN-02`, `OPEN-03`, `OPEN-04`, `OPEN-05`, dan `OPEN-06` telah ditetapkan (**DECIDED**); `OPEN-07` (kebijakan penghapusan/retensi data otomatis) dan `PRD-10/11` masih menunggu keputusan Owner\
+> **Sumber acuan:** `prd.md`, `agent.md`, keputusan Owner Fase 0–6B, revisi v1.1–v1.8, dan ketetapan `OPEN-01`\
 > **Bahasa & lokal:** Bahasa Indonesia, mata uang IDR tanpa desimal untuk nominal transaksi, zona waktu operasional **`Asia/Makassar` (WITA, UTC+8)**.
 
 Dokumen ini mendefinisikan aturan bisnis otoritatif untuk seluruh kanal Cahaya Maspul (Website Pelanggan, Website Admin, dan Aplikasi POS Android). Seluruh aturan kritis **wajib ditegakkan di backend (server-side)**; validasi frontend/mobile hanya berfungsi sebagai bantu UX.
@@ -25,7 +25,7 @@ Dokumen ini mendefinisikan aturan bisnis otoritatif untuk seluruh kanal Cahaya M
 1. **Dilarang menyediakan registrasi Owner publik:** Tidak ada endpoint publik untuk membuat akun `OWNER` (tidak ada `/auth/register`).
 2. **Bootstrap satu kali yang aman (server-side CLI):** Akun `OWNER` pertama dibuat hanya melalui perintah bootstrap khusus di server (`bootstrap:owner`) saat provisioning awal.
 3. **Idempotent & anti-duplikasi:** Script bootstrap mengunci tabel konfigurasi dalam transaksi database dan memeriksa apakah akun ber-role `OWNER` sudah ada. Jika sudah ada, proses berhenti aman tanpa menimpa akun atau membuat Owner kedua.
-4. **Kredensial aman:** Password Owner tidak pernah di-hardcode di source code, Git, atau file migrasi SQL. Password diberikan lewat prompt interaktif atau environment variable sementara saat bootstrap, di-hash memakai **Argon2id**, dan dicatat pada `audit_logs` (`OWNER_BOOTSTRAPPED`).
+4. **Kredensial aman & PIN approval:** Password Owner tidak pernah di-hardcode di source code, Git, atau file migrasi SQL. Password diberikan lewat prompt interaktif (tanpa argumen CLI) saat bootstrap, di-hash memakai **Argon2id**, dan dicatat pada `audit_logs` (`OWNER_BOOTSTRAPPED`). Sesuai implementasi Tahap 5, proses bootstrap menetapkan **`users.pin_hash = NULL`** — PIN persetujuan 6 digit **tidak** dibuat otomatis saat bootstrap dan wajib diatur secara aman oleh Owner setelah login (lihat Bagian 4.2).
 5. Proses bootstrap juga memastikan baris tunggal `store_settings` tersedia (`max_active_pos_devices = 5`, `timezone = 'Asia/Makassar'`).
 
 ### 2.2 Aturan Akun & Role (RBAC Server-Side)
@@ -44,7 +44,7 @@ Dokumen ini mendefinisikan aturan bisnis otoritatif untuk seluruh kanal Cahaya M
 | Cek status persetujuan perangkat sendiri (`GET /auth/me`) | Ya | Ya (terbatas saat `PENDING`) | Tidak |
 | Sinkron katalog POS, scan, checkout & pembayaran POS | Ya (device `ACTIVE`) | Ya (device `ACTIVE`) | Tidak |
 | Override harga per baris transaksi (dalam kebijakan) | Ya | Ya (device `ACTIVE`) | Tidak |
-| Override harga di bawah modal / di luar toleransi | Ya | Hanya dengan persetujuan `OWNER` | Tidak |
+| Override harga sama dengan/di bawah modal (`<= modal`) atau di luar batas diskon | Ya | Hanya dengan persetujuan `OWNER` | Tidak |
 | Cetak ulang struk transaksi sendiri | Ya | Ya | Tidak |
 | Cetak ulang struk seluruh transaksi | Ya | Tidak | Tidak |
 | Retur / reversal transaksi selesai & refund keluar (`OUT`) | Ya | Tidak (hanya `OWNER`) | Tidak |
@@ -120,17 +120,43 @@ sequenceDiagram
 - Setiap perubahan harga baku otomatis mencatat baris baru pada `price_histories` dan `audit_logs` (harga lama, harga baru, alasan, aktor, waktu).
 - Perubahan harga baku tidak pernah mengubah riwayat transaksi (`sale_items`) maupun pesanan website (`web_order_items`) yang sudah tercatat.
 
-### 4.2 Harga Khusus / Override per Baris Transaksi
+### 4.2 Harga Khusus / Override per Baris Transaksi (`OPEN-02` & `OPEN-03` — DECIDED)
 1. `CASHIER` atau `OWNER` dapat menerapkan harga khusus (`final_unit_price`) pada baris item tertentu di keranjang POS.
 2. Override **hanya berlaku untuk baris transaksi tersebut** dan **tidak boleh** memperbarui `product_units.sell_price`.
-3. Server selalu menghitung modal estimasi per unit jual:
-   $$\text{unit\_cost\_estimate} = \text{ROUND}(\text{stock\_pool.avg\_unit\_cost} \times \text{product\_unit.deduction\_qty})$$
-4. **Aturan wajib persetujuan Owner:**
-   - Jika `final_unit_price < unit_cost_estimate` (di bawah harga modal estimasi), transaksi **wajib** memiliki persetujuan `OWNER` yang terverifikasi di server (`override_approved_by` ber-role `OWNER`).
-   - `OPEN-02`: Mekanisme verifikasi persetujuan Owner (PIN Owner di perangkat kasir / approval remote / hybrid) belum diputuskan.
-   - `OPEN-03`: Batas toleransi potongan harga di atas modal (mis. diskon > X% atau > RpY) yang juga memerlukan persetujuan Owner belum diputuskan. Selama belum ditentukan, sistem menyediakan parameter kebijakan di `store_settings` dan **tidak mengarang angka baku**.
-5. **Audit wajib pada setiap override:** Simpan `default_unit_price`, `final_unit_price`, `avg_unit_cost_snapshot`, `override_reason` (wajib diisi), `override_approved_by` (jika perlu persetujuan), `override_approved_at`, `cashier_id`, `device_id`, dan entri pada `audit_logs`.
-6. **Validasi server:** Subtotal, diskon/selisih override, dan total transaksi **selalu dihitung ulang di server**.
+3. **Definisi perhitungan di server (anti-manipulasi client):**
+   - Server selalu mengambil `default_unit_price` dari `product_units.sell_price` di database (tidak pernah mempercayai harga baku kiriman client).
+   - Server selalu menghitung modal estimasi per satuan jual:
+     $$\text{unit\_cost\_estimate} = \text{ROUND}(\text{stock\_pool.avg\_unit\_cost} \times \text{product\_unit.deduction\_qty})$$
+   - Selisih dan persentase diskon efektif dihitung secara tunggal dari `final_unit_price` terhadap `default_unit_price`:
+     $$\text{discount\_pct} = \frac{\text{default\_unit\_price} - \text{final\_unit\_price}}{\text{default\_unit\_price}} \times 100\%$$
+   - Tidak diperbolehkan adanya diskon tambahan atau potongan terpisah di luar `final_unit_price` yang dapat menumpuk secara diam-diam dan melewati ambang batas. Evaluasi ambang batas dilakukan dengan aritmetika desimal/integer eksak di backend tanpa bergantung pada keputusan aplikasi POS.
+4. **Batas diskon kasir & aturan harga modal (`OPEN-03 — DECIDED`):**
+   - Ambang batas diskon kasir tanpa persetujuan Owner adalah **`5%`** dari harga jual baku, disimpan sebagai konfigurasi pada `store_settings.max_cashier_discount_pct` (nilai awal **`5.00`**) dan dapat diubah oleh `OWNER` melalui pengaturan toko (`PATCH /api/v1/settings`, dicatat di `audit_logs`).
+   - **Diizinkan tanpa persetujuan Owner:** diskon sampai dengan ambang batas (`discount_pct <= max_cashier_discount_pct`, bawaan `<= 5%`) **DAN** harga akhir tetap **di atas modal** (`final_unit_price > unit_cost_estimate`).
+   - **Wajib persetujuan Owner:**
+     - Diskon melebihi ambang batas (`discount_pct > max_cashier_discount_pct`, bawaan `> 5%`), **ATAU**
+     - Harga akhir **sama dengan atau di bawah modal** (`final_unit_price <= unit_cost_estimate`) — **selalu wajib persetujuan Owner**, berapa pun persentase diskonnya (termasuk bila diskon `<= 5%`).
+   - **Contoh perhitungan (dengan batas awal 5%, harga baku Rp20.000, modal Rp15.000):**
+     - `final_unit_price = Rp19.000` → diskon 5%, `> Rp15.000` (di atas modal) → **tidak perlu persetujuan Owner**.
+     - `final_unit_price = Rp18.000` → diskon 10% (`> 5%`) → **wajib persetujuan Owner**.
+     - `final_unit_price = Rp15.000` → sama dengan modal (`= Rp15.000`) → **wajib persetujuan Owner**.
+     - `final_unit_price = Rp14.000` → di bawah modal (`< Rp15.000`) → **wajib persetujuan Owner**.
+5. **Mekanisme persetujuan Owner menggunakan PIN 6 digit (`OPEN-02 — DECIDED`):**
+   - Persetujuan khusus Owner menggunakan **PIN 6 digit angka** (`000000`–`999999`, tepat 6 karakter numerik) yang dimasukkan langsung oleh Owner pada perangkat POS milik kasir saat transaksi membutuhkan persetujuan.
+   - **Tidak ada remote approval pada versi pertama:** Owner harus hadir secara langsung untuk memasukkan PIN.
+   - **Penyimpanan & pengaturan PIN secara aman:**
+     - PIN disimpan di `users.pin_hash` menggunakan **Argon2id** (tidak pernah plaintext, tidak pernah ditulis ke log).
+     - Karena `bootstrap:owner` Tahap 5 menetapkan `pin_hash = NULL`, PIN **tidak** dianggap sudah tersedia secara otomatis. Owner wajib mengatur atau mengubah PIN secara aman setelah login melalui endpoint terautentikasi khusus Owner (`PUT /api/v1/auth/owner-pin`) dengan verifikasi ulang password Owner aktif, dan perubahan dicatat di `audit_logs` (`OWNER_PIN_SET` / `OWNER_PIN_UPDATED`).
+     - Apabila `pin_hash IS NULL`, backend **wajib menolak** permintaan persetujuan (`409 OWNER_PIN_NOT_SET`) tanpa fallback atau bypass.
+   - **Validasi server-side, single-use persisten & isolasi hak akses:**
+     - Validasi PIN selalu dilakukan di backend (`POST /api/v1/auth/owner-approval`), bukan hanya di aplikasi POS.
+     - Persetujuan PIN **hanya** menerbitkan token persetujuan sekali pakai berumur pendek (`approvalToken`) yang terikat ke tindakan, perangkat, kasir, serta item/harga target — **tidak pernah** membuat sesi login Owner atau memberikan akses akun Owner kepada kasir.
+     - Status konsumsi `jti` token disimpan secara persisten di PostgreSQL (`owner_approval_token_consumptions` dengan `PRIMARY KEY (jti)`) dan dikonsumsi secara atomik di dalam transaksi checkout POS, sehingga tetap mencegah pemakaian ulang lintas restart API, multi-instance, maupun dua checkout paralel.
+   - **Rate limiting & audit log wajib:**
+     - Percobaan PIN gagal dibatasi ketat dengan rate limiting server-side (`429 RATE_LIMITED`).
+     - Setiap percobaan persetujuan yang **disetujui** (`OWNER_APPROVAL_GRANTED`) maupun **ditolak/PIN salah** (`OWNER_APPROVAL_DENIED`) wajib dicatat di `audit_logs` (mencakup kasir, perangkat, konteks item/harga, tanpa pernah mencatat PIN plaintext).
+6. **Audit wajib pada setiap override:** Simpan `default_unit_price`, `final_unit_price`, `avg_unit_cost_snapshot`, `override_reason` (wajib diisi), `override_approved_by` (ber-role `OWNER` jika perlu persetujuan), `override_approved_at`, `override_approval_method = 'OWNER_PIN'`, `cashier_id`, `device_id`, dan entri pada `audit_logs`.
+7. **Validasi server:** Subtotal, diskon/selisih override, dan total transaksi **selalu dihitung ulang di server**.
 
 ---
 
@@ -306,12 +332,37 @@ Seluruh uang masuk dan keluar dicatat pada tabel `payments` dengan metode versi 
        - `refunded`: `total_paid > 0` dan `total_refunded = total_paid`.
      - *Catatan keputusan terbuka:* Apabila di kemudian hari toko memerlukan kebijakan overpayment yang disengaja (mis. saldo titipan pelanggan), mekanisme tersebut **tidak** diimplementasikan diam-diam dan harus diputuskan secara eksplisit oleh Owner.
 
-### 6.3 Aturan Retur & Reversal POS
-1. Transaksi POS yang sudah `COMPLETED` **tidak pernah dihapus**.
-2. Koreksi dilakukan melalui `sale_returns` (`PARTIAL_RETURN`, `FULL_RETURN`, `REVERSAL`) dan **wajib diotorisasi oleh `OWNER`**.
-3. Akumulasi kuantitas retur per `sale_item_id` tidak boleh melebihi kuantitas awal (`sum(qty_returned) <= sale_item.qty`), dan akumulasi refund keluar tidak boleh melebihi total uang masuk (`total_refunded <= total_paid`).
-4. Pengembalian stok (`GOOD_RESTOCK`), pencatatan `stock_movements` (`SALE_RETURN_IN`), pencatatan refund keluar di `payments` (`direction = 'OUT'`), pembaruan `sales.status` & `sales.payment_status`, dan `audit_logs` dieksekusi dalam **satu transaksi database atomik**.
-5. `OPEN-04`: Detail kebijakan operasional retur berdasarkan jenis transaksi (batas hari, syarat struk, barang curah/mudah rusak, kebijakan refund non-tunai) menunggu persetujuan Owner.
+### 6.3 Aturan Retur, Reversal & Refund POS (`OPEN-04` — DECIDED)
+1. **Immutability & Otorisasi:** Transaksi POS yang sudah `COMPLETED` **tidak pernah dihapus**. Seluruh koreksi dilakukan melalui `sale_returns` (`PARTIAL_RETURN`, `FULL_RETURN`, atau `REVERSAL`) dan **wajib diotorisasi oleh `OWNER`**.
+2. **Pemisahan Definisi `REVERSAL`, `RETURN`, dan `REFUND`:**
+   - **`REVERSAL`:** Pembatalan penuh atas satu transaksi POS selesai akibat **kesalahan input kasir** (mengembalikan seluruh barang layak jual ke stok & membalik arus uang penuh).
+   - **`RETURN` (`PARTIAL_RETURN` / `FULL_RETURN`):** Pengembalian sebagian atau seluruh barang oleh pelanggan setelah pembelian sah, dengan dampak stok bergantung pada kelayakan barang (`GOOD_RESTOCK` vs `DAMAGED_NO_RESTOCK`).
+   - **`REFUND`:** Pencatatan arus uang keluar pada ledger `payments` (`direction = 'OUT'`, `status = 'COMPLETED'`) sebagai realisasi pengembalian uang atas `REVERSAL`, `RETURN`, atau pembatalan pesanan website yang sudah dibayar.
+3. **Invarian Kuantitas & Atomisitas:**
+   - Akumulasi kuantitas retur per `sale_item_id` tidak boleh melebihi kuantitas awal (`sum(qty_returned) <= sale_item.qty`), dan akumulasi refund keluar tidak boleh melebihi total uang masuk (`total_refunded <= total_paid`).
+   - Pengembalian stok (`GOOD_RESTOCK`), pencatatan `stock_movements` (`SALE_RETURN_IN` + MWA historis), pencatatan barang rusak (`DAMAGED_NO_RESTOCK`), pencatatan refund keluar di `payments` (`direction = 'OUT'`), pembaruan `sales.status` & `sales.payment_status`, dan `audit_logs` dieksekusi dalam **satu transaksi database atomik**.
+4. **Kebijakan Operasional `OPEN-04` (Berlaku untuk Transaksi POS — `sales` / `sale_returns`):**
+   - **A. `REVERSAL` — Kesalahan input kasir:**
+     - Hanya diperbolehkan pada **hari kalender operasional yang sama** dengan tanggal `sales.completed_at` berdasarkan zona waktu **`Asia/Makassar` (WITA)** (pergantian hari pukul `00:00:00 WITA`).
+     - Barang yang masih layak jual dikembalikan sepenuhnya ke stok (`GOOD_RESTOCK` → `SALE_RETURN_IN`).
+     - Wajib memiliki alasan (`reason`) dan tercatat dalam `audit_logs`.
+   - **B. Retur barang kemasan:**
+     - Batas waktu retur maksimal **2 × 24 jam (48 jam)** sejak waktu pembelian (`sales.completed_at`).
+     - Wajib menunjukkan **struk transaksi** (diverifikasi melalui `receipt_number` / `sale_id`).
+     - Kemasan harus masih **tersegel, utuh, dan barang masih layak jual**.
+     - Barang yang memenuhi syarat dikembalikan ke stok dengan pencatatan **`GOOD_RESTOCK`** (`SALE_RETURN_IN` + MWA menggunakan `sale_items.avg_unit_cost_snapshot`).
+   - **C. Barang curah, timbang, mudah rusak, atau kemasan terbuka:**
+     - **Tidak menerima retur** karena perubahan pikiran pelanggan.
+     - Pengecualian hanya berlaku apabila barang **terbukti cacat atau bermasalah pada saat pembelian** (diverifikasi Owner).
+     - Barang cacat wajib dicatat sebagai **`DAMAGED_NO_RESTOCK`**, sehingga **tidak menambah `stock_pools.on_hand_qty`** (tidak masuk kembali ke stok barang layak jual), namun tetap tercatat pada laporan retur/kerugian.
+   - **D. Kebijakan `REFUND` (Arus Uang Keluar):**
+     - Pembayaran asal **tunai (`CASH`)** dikembalikan secara **tunai (`CASH`)**.
+     - Pembayaran asal **transfer bank (`BANK_TRANSFER`)** atau **QRIS (`QRIS_MANUAL`)** diutamakan dikembalikan melalui **transfer bank (`BANK_TRANSFER`)**.
+     - Refund **tunai (`CASH`)** untuk transaksi yang dibayar non-tunai (`BANK_TRANSFER` / `QRIS_MANUAL`) **hanya diperbolehkan dengan persetujuan eksplisit `OWNER`** (dicatat beserta alasannya di `audit_logs` dan catatan `payments`).
+     - Semua refund wajib tercatat dalam ledger `payments` (`direction = 'OUT'`) dan `audit_logs`.
+5. **Perbedaan Cakupan dengan Pesanan Website (`web_orders`):**
+   - Aturan `REVERSAL` dan retur barang di atas berlaku untuk **transaksi POS (`sales`)** yang telah selesai.
+   - **Pesanan Website (`web_orders`)** pada status `baru`, `diproses`, atau `siap_diambil` tetap mengikuti alur pembatalan pada Bagian 7: pembatalan melepaskan reservasi stok (`WEB_ORDER_RELEASE` bila ada) dan pengembalian dana bagi pesanan yang sudah `partially_paid`/`paid` dicatat pada ledger `payments` (`direction = 'OUT'`, `web_order_id`) dengan tetap mengikuti prinsip kesesuaian metode refund pada poin 4.D (tunai→tunai, non-tunai diutamakan transfer bank, atau tunai dengan persetujuan Owner). Mekanisme `web_orders` pada Bagian 7 tidak diubah.
 
 ---
 
@@ -353,11 +404,14 @@ stateDiagram-v2
 
 ---
 
-## 9. Ringkasan Keputusan Terbuka yang Mempengaruhi Aturan Bisnis
+## 9. Ringkasan Status Keputusan Bisnis & Infrastruktur (`OPEN-01` s.d. `OPEN-07`)
 
-| ID | Topik | Status | Opsi & Rekomendasi Awal |
+| ID | Topik | Status | Keputusan Final / Rekomendasi |
 |---|---|---|---|
-| `OPEN-02` | Metode persetujuan override harga oleh Owner | Belum diputuskan | **Opsi A (Direkomendasikan untuk operasional cepat):** PIN khusus Owner (6 digit, di-hash Argon2id server-side) yang dimasukkan langsung di HP kasir.<br>**Opsi B:** Permintaan approval remote ke perangkat/web Owner (lebih aman bila Owner di luar toko, namun memperlambat antrean).<br>**Opsi C (Hybrid):** PIN Owner di tempat + kode approval satu kali pakai jika Owner di luar toko. |
-| `OPEN-03` | Batas toleransi perubahan harga oleh Cashier | Belum diputuskan | Di bawah modal **wajib persetujuan Owner** (final). Untuk diskon di atas modal, direkomendasikan batas persentase configurable di `store_settings` (mis. **5%–10%** dari harga baku). |
-| `OPEN-04` | Kebijakan retur berdasarkan jenis transaksi | Belum diputuskan | **Rekomendasi:** (a) Salah input kasir (`REVERSAL`) maksimal hari yang sama → restock penuh; (b) Kemasan tersegel utuh maks 1–3 hari + struk → `GOOD_RESTOCK`; (c) Produk curah/timbang/mudah rusak → hanya jika cacat pembelian (`DAMAGED_NO_RESTOCK`). Refund non-tunai via transfer balik atau tunai atas izin Owner. |
+| `OPEN-01` | Hosting & infrastruktur produksi | **DECIDED** | **Skema A — All-in-One VPS NVMe Jakarta** (VPS Indonesia `1 vCPU`, `1 GB RAM`, `20 GB NVMe`, Rp40.000/bulan + Swap 2 GB NVMe, menggantikan proyek lama `sawitcare-api` yang sudah tidak dipakai). Seluruh komponen berjalan terisolasi via Docker Compose (`Caddy` auto-HTTPS + `apps/web` static + `apps/api` NestJS + `PostgreSQL 16` + `MinIO` internal dengan `S3_PUBLIC_ENDPOINT` HTTPS), menggunakan domain murah `.my.id`, dan salinan backup harian terenkripsi ke Google Drive (`rclone`, gratis tanpa kartu kredit). Lihat `infra/deploy/DEPLOY-GUIDE.md`. |
+| `OPEN-02` | Metode persetujuan override harga oleh Owner | **DECIDED** | PIN khusus Owner **6 digit** (disimpan sebagai hash **Argon2id** pada `users.pin_hash`, validasi di backend, rate-limited, audit log sukses & ditolak), dimasukkan langsung di perangkat POS kasir. Tanpa remote approval di v1. PIN tidak dibuat otomatis saat bootstrap (`pin_hash = NULL`) dan wajib diatur secara aman oleh Owner setelah login; persetujuan tidak menciptakan sesi Owner. |
+| `OPEN-03` | Batas toleransi perubahan harga oleh Cashier | **DECIDED** | Diskon kasir tanpa persetujuan Owner maksimal **5%** dari harga jual baku (`store_settings.max_cashier_discount_pct = 5.00`, dapat diubah Owner) hanya apabila harga akhir **di atas modal** (`final_unit_price > unit_cost_estimate`). Diskon `> 5%` wajib persetujuan Owner; penjualan **sama dengan atau di bawah modal** (`final_unit_price <= unit_cost_estimate`) **selalu** wajib persetujuan Owner berapa pun persentase diskonnya. Ditegakkan penuh di backend. |
+| `OPEN-04` | Kebijakan retur, reversal & refund (POS) | **DECIDED** | (A) `REVERSAL` salah input kasir hanya di hari kalender `Asia/Makassar` yang sama → restock penuh + alasan + audit; (B) Retur barang kemasan maks **2 × 24 jam**, wajib struk, kemasan tersegel utuh layak jual → `GOOD_RESTOCK`; (C) Barang curah/timbang/mudah rusak/kemasan terbuka tidak menerima retur berubah pikiran, kecuali cacat saat pembelian → `DAMAGED_NO_RESTOCK`; (D) Refund tunai→tunai, transfer/QRIS diutamakan transfer, refund tunai untuk non-tunai hanya dengan persetujuan Owner; semua tercatat di ledger `payments` & `audit_logs`. Pembatalan/refund `web_orders` tetap mengikuti Bagian 7. |
+| `OPEN-05` | Versi minimum Android & spesifikasi perangkat POS | **DECIDED** | Platform **Android**, minimum **Android 10 (API 29)**, RAM minimal **4 GB**, maksimal **5 perangkat aktif** mengikuti `store_settings.max_active_pos_devices`, aplikasi **Flutter**, penyimpanan cache/draft **SQLite**, penyimpanan token & UUID v4 perangkat di **Android Keystore (`flutter_secure_storage`)** tanpa IMEI/serial/MAC/hardware ID. |
+| `OPEN-06` | Printer thermal eksisting & konektivitas cetak | **DECIDED** | Menggunakan dua printer thermal yang sudah tersedia di rumah: **(1) AccessGO (warna oranye)** melalui **Bluetooth**, dan **(2) EPPOS (warna hitam/biru)** melalui **koneksi kabel/wired** (Android USB Host/OTG apabila interface aktual berupa USB printer; jenis port fisik & lebar kertas aktual **58 mm / 80 mm** wajib dikonfigurasi per printer di POS dan diverifikasi pada unit fisik). Kedua profil printer dapat disimpan bersama dan dipilih sebagai printer aktif tanpa login ulang. Kegagalan cetak **tidak boleh** membatalkan atau menduplikasi transaksi penjualan. |
 | `OPEN-07` | Kebijakan penyimpanan & retensi data | Belum diputuskan | **Rekomendasi:** Transaksi, pembayaran, mutasi stok, & audit log disimpan aktif minimal **3–5 tahun**; `idempotency_records` & `refresh_tokens` expired dibersihkan setelah **30 hari**; backup harian dipertahankan **30 hari** + bulanan **12 bulan**. |

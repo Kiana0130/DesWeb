@@ -1,12 +1,12 @@
 # Entity Relationship Diagram (ERD) & Desain Skema PostgreSQL — Cahaya Maspul
 
-> **Versi:** 1.3 (Revisi Final Fase 0)  
-> **Target DBMS:** PostgreSQL 16+ (Cloud)  
-> **Status:** Desain konseptual & fisikal untuk ditinjau Owner sebelum membuat migrasi di Fase 1  
-> **Acuan:** `prd.md`, `agent.md`, `docs/business-rules.md`
+> **Versi:** 1.5 (Fase 2 Hardening Revision — Persistent Single-Use Approval Token & `OPEN-03` Consistency)\
+> **Target DBMS:** PostgreSQL 16+ (Cloud)\
+> **Status:** Skema relasional Fase 1 (Batch 1: 11 tabel) dan Fase 2 (Batch 2: 12 tabel + migrasi `0002` `owner_approval_token_consumptions`: total 24 tabel) telah diimplementasikan\
+> **Acuan:** `prd.md`, `agent.md`, `docs/business-rules.md` (v1.5)
 
 > [!NOTE]
-> Belum ada database atau file migrasi yang dibuat pada Fase 0. Dokumen ini adalah blueprint skema relasional yang akan dijadikan dasar pembuatan migrasi bertahap pada Fase 1 dan Fase 2.
+> Migrasi Batch 1 (`0000_batch1_core_schema.sql`), Batch 2 (`0001_batch2_operations_schema.sql`), dan hardening single-use approval token (`0002_owner_approval_token_consumptions.sql`) tersedia di `apps/api/drizzle/`. Migrasi historis Batch 1 dan Batch 2 tidak diubah.
 
 ---
 
@@ -478,15 +478,16 @@ ALTER TABLE sale_returns
 #### `store_settings` (Singleton)
 - `singleton_guard BOOLEAN NOT NULL DEFAULT true UNIQUE CHECK (singleton_guard = true)`.
 - `CHECK (max_active_pos_devices >= 1)` — nilai awal `5`.
-- `CHECK (max_cashier_discount_pct IS NULL OR (max_cashier_discount_pct >= 0 AND max_cashier_discount_pct <= 100))` — placeholder `OPEN-03`.
-- `CHECK (max_cashier_discount_amount IS NULL OR max_cashier_discount_amount >= 0)`.
+- `price_override_policy_mode VARCHAR(32) NULL` — nilai operasional v1 adalah `'OWNER_PIN'` (`OPEN-02 DECIDED`; tanpa remote approval di v1). *(Pada migrasi Batch 1 Fase 1 kolom ini dibuat nullable dan bernilai `NULL` saat bootstrap; inisialisasi nilai awal `'OWNER_PIN'` diterapkan pada Fase 2.)*
+- `max_cashier_discount_pct NUMERIC(5,2) NULL` dengan `CHECK (max_cashier_discount_pct IS NULL OR (max_cashier_discount_pct >= 0 AND max_cashier_discount_pct <= 100))` — ambang batas diskon kasir tanpa persetujuan Owner dengan nilai awal **`5.00`** (`5%`, `OPEN-03 DECIDED`) yang dapat diubah Owner melalui `PATCH /api/v1/settings`. *(Pada migrasi Batch 1 Fase 1 kolom ini bernilai awal `NULL`; nilai awal `5.00` diinisialisasi pada Fase 2 tanpa mengubah migrasi Batch 1 historis.)*
+- `max_cashier_discount_amount BIGINT NULL` dengan `CHECK (max_cashier_discount_amount IS NULL OR max_cashier_discount_amount >= 0)` — opsional, tetap `NULL` pada kebijakan baseline v1 (yang berbasis persentase 5%).
 - Kolom profil & struk: `store_name`, `address`, `phone`, `whatsapp`, `opening_hours`, `map_url`, `map_embed_url`, `receipt_header`, `receipt_footer`, `timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Makassar'`, `updated_by UUID REFERENCES users(id)`.
 
 #### `users`
 - `username VARCHAR(64) NOT NULL UNIQUE` (lowercase).
 - `role VARCHAR(16) NOT NULL CHECK (role IN ('OWNER', 'CASHIER'))`.
 - `password_hash VARCHAR(255) NOT NULL` (Argon2id).
-- `pin_hash VARCHAR(255) NULL` (Argon2id; hanya dipakai jika Owner memilih persetujuan PIN pada `OPEN-02`).
+- `pin_hash VARCHAR(255) NULL` — **Argon2id hash untuk PIN persetujuan 6 digit khusus `OWNER` (`OPEN-02 DECIDED`)**. Sesuai implementasi Tahap 5 (`bootstrap:owner`), nilai awal adalah `NULL` hingga Owner mengatur PIN secara aman melalui endpoint terautentikasi. Kolom ini tetap `NULL` untuk akun `CASHIER`.
 - Indeks: `idx_users_role_active (role, is_active)`.
 
 #### `devices`
@@ -549,13 +550,13 @@ ALTER TABLE sale_returns
 - **`sales` tidak memiliki kolom `idempotency_key`** (idempotency dipusatkan di `idempotency_records`) dan tidak menduplikasi `paid_amount`/`change_amount` (arus uang berada di `payments`).
 - `sales.status CHECK (... IN ('COMPLETED', 'PARTIALLY_RETURNED', 'FULLY_RETURNED', 'REVERSED'))`.
 - `sales.payment_status VARCHAR(24) NOT NULL DEFAULT 'paid' CHECK (payment_status IN ('paid', 'partially_refunded', 'refunded'))` *(POS wajib lunas saat dibuat sehingga dimulai dari `paid`, tidak mengenal `unpaid`/`partially_paid`)*.
-- `sale_items`: composite FK `(product_unit_id, product_id, stock_pool_id) -> product_units`, `UNIQUE (id, sale_id)`, `CHECK (NOT is_price_overridden OR LENGTH(TRIM(COALESCE(override_reason, ''))) > 0)`.
+- `sale_items`: composite FK `(product_unit_id, product_id, stock_pool_id) -> product_units`, `UNIQUE (id, sale_id)`, `CHECK (NOT is_price_overridden OR LENGTH(TRIM(COALESCE(override_reason, ''))) > 0)`. Bila override memerlukan persetujuan Owner (`OPEN-02`/`OPEN-03`), mencatat `override_approved_by` (`OWNER`), `override_approved_at`, dan `override_approval_method = 'OWNER_PIN'`.
 - Indeks: `idx_sales_completed_at (completed_at DESC)`, `idx_sales_cashier_time (cashier_id, completed_at DESC)`, `idx_sales_device_time (device_id, completed_at DESC)`, `idx_sale_items_sale (sale_id)`, `idx_sale_items_product (product_id, product_unit_id)`.
 
 #### `sale_returns` & `sale_return_items`
 - **`sale_returns` tidak memiliki kolom `refund_method`** (metode & realisasi refund tercatat pada `payments` dengan `direction = 'OUT'`, `sale_return_id`).
-- `sale_returns`: `return_number UNIQUE`, `return_type IN ('PARTIAL_RETURN', 'FULL_RETURN', 'REVERSAL')`, `total_refund_amount >= 0`, `authorized_by` FK `users(id)` (wajib `OWNER`), `UNIQUE (id, sale_id)`.
-- `sale_return_items`: composite FK ke `sale_returns (id, sale_id)` dan `sale_items (id, sale_id)`, `restock_condition IN ('GOOD_RESTOCK', 'DAMAGED_NO_RESTOCK')`.
+- `sale_returns`: `return_number UNIQUE`, `return_type IN ('PARTIAL_RETURN', 'FULL_RETURN', 'REVERSAL')`, `total_refund_amount >= 0`, `authorized_by` FK `users(id)` (wajib `OWNER`), `UNIQUE (id, sale_id)`. Validasi jendela waktu (`REVERSAL` di hari operasional `Asia/Makassar` yang sama; retur barang kemasan maks 2 × 24 jam) dan aturan kesesuaian metode refund (`OPEN-04 DECIDED`) ditegakkan di backend pada transaksi retur.
+- `sale_return_items`: composite FK ke `sale_returns (id, sale_id)` dan `sale_items (id, sale_id)`, `restock_condition IN ('GOOD_RESTOCK', 'DAMAGED_NO_RESTOCK')` (`GOOD_RESTOCK` mengembalikan ke stok layak jual via `SALE_RETURN_IN`; `DAMAGED_NO_RESTOCK` tidak menambah `stock_pools.on_hand_qty`).
 
 #### `web_orders` & `web_order_items`
 - **`web_orders` tidak memiliki kolom `idempotency_key`** (idempotency dipusatkan di `idempotency_records`).
@@ -599,6 +600,11 @@ ALTER TABLE sale_returns
 - `CHECK ((status = 'COMPLETED' AND response_status_code IS NOT NULL AND response_body IS NOT NULL AND resource_type IS NOT NULL AND resource_id IS NOT NULL) OR (status = 'PROCESSING'))`.
 - Indeks: `idx_idempotency_expires (expires_at)`, `idx_idempotency_processing_lease (locked_until) WHERE status = 'PROCESSING'`.
 
+#### `owner_approval_token_consumptions` (Migration `0002` — Persistent Single-Use Approval Token)
+- `jti UUID PRIMARY KEY` — menjamin setiap `approvalToken` hanya dapat dikonsumsi tepat satu kali secara atomik di dalam transaksi checkout POS (`INSERT ... ON CONFLICT (jti) DO NOTHING`), aman terhadap restart API, multi-instance, dan dua checkout paralel.
+- Kolom konteks (tanpa menyimpan PIN plaintext, hash PIN, atau JWT mentah): `approver_id` FK `users(id)`, `cashier_id` FK `users(id)`, `device_id` FK `devices(id)`, `product_unit_id` FK `product_units(id)`, `final_unit_price BIGINT CHECK (> 0)`, `sale_id` FK `sales(id)` nullable (diisi pada transaksi checkout yang sama), `consumed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`, `expires_at TIMESTAMPTZ NOT NULL`.
+- Indeks: `idx_owner_approval_consumptions_expires (expires_at)` (untuk cleanup terjadwal baris kedaluwarsa tanpa mengganggu transaksi aktif), `idx_owner_approval_consumptions_sale (sale_id)`.
+
 #### `audit_logs`
 - Append-only; indeks `idx_audit_logs_created (created_at DESC)`, `idx_audit_logs_entity (entity_type, entity_id, created_at DESC)`, `idx_audit_logs_actor (actor_id, created_at DESC)`, `idx_audit_logs_action (action, created_at DESC)`.
 
@@ -633,4 +639,4 @@ ALTER TABLE sale_returns
 - Volume 1 toko sembako diperkirakan < 500 MB/tahun di PostgreSQL (di luar foto Object Storage).
 - Rekomendasi retensi awal menunggu konfirmasi Owner:
   - `sales`, `sale_items`, `sale_returns`, `web_orders`, `payments`, `purchases`, `stock_movements`, `price_histories`, `audit_logs`: **retensi aktif minimal 3–5 tahun**.
-  - `idempotency_records` & `refresh_tokens` expired/revoked: **30 hari** (cleanup terjadwal).
+  - `idempotency_records`, `refresh_tokens` expired/revoked, dan `owner_approval_token_consumptions` expired: dibersihkan berkala (`owner_approval_token_consumptions` setelah melewati `expires_at` + grace buffer; `idempotency_records` & `refresh_tokens` rekomendasi 30 hari).

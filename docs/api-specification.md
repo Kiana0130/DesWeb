@@ -1,10 +1,10 @@
 # Spesifikasi REST API — Cahaya Maspul (`/api/v1`)
 
-> **Versi:** 1.3 (Revisi Final Fase 0)  
-> **Base Path:** `/api/v1`  
-> **Format:** `application/json` (UTF-8), `multipart/form-data` khusus unggah foto  
-> **Status:** Kontrak desain API untuk persetujuan Owner sebelum implementasi backend di Fase 1  
-> **Acuan:** `prd.md`, `agent.md`, `docs/business-rules.md`, `docs/erd.md`, `docs/system-architecture.md`
+> **Versi:** 1.8 (Fase 6A — Reporting, Read-Only Audit Logs, Owner Health Monitoring & CORS Hardening)\
+> **Base Path:** `/api/v1`\
+> **Format:** `application/json` (UTF-8), `multipart/form-data` khusus unggah foto\
+> **Status:** Kontrak REST API (endpoint Fase 1, Fase 2 & Fase 6A telah diimplementasikan sesuai v1.8)\
+> **Acuan:** `prd.md`, `agent.md`, `docs/business-rules.md` (v1.7), `docs/erd.md` (v1.5), `docs/system-architecture.md` (v1.8)
 
 ---
 
@@ -67,12 +67,13 @@
 | HTTP | Error Code | Makna & Penanganan Klien |
 |---|---|---|
 | `400` | `VALIDATION_ERROR` | Input tidak memenuhi skema DTO; tampilkan pesan per field dari `details`. |
-| `401` | `UNAUTHORIZED` / `TOKEN_EXPIRED` | Token hilang/kedaluwarsa; klien mencoba `/auth/refresh`, bila gagal arahkan ke login. |
+| `401` | `UNAUTHORIZED` / `TOKEN_EXPIRED` / `INVALID_OWNER_PIN` | Token hilang/kedaluwarsa (klien mencoba `/auth/refresh`), atau PIN 6 digit Owner tidak cocok saat otorisasi override. |
 | `403` | `FORBIDDEN_ROLE` | Role tidak berwenang (mis. `CASHIER` mengakses endpoint `OWNER`). |
 | `403` | `DEVICE_NOT_ACTIVE` | Perangkat masih berstatus `PENDING` (token `POS_PENDING`); arahkan ke layar menunggu persetujuan Owner. |
 | `403` | `DEVICE_REVOKED` | Perangkat dicabut Owner; paksa logout lokal POS dan bersihkan sesi. |
-| `403` | `OVERRIDE_APPROVAL_REQUIRED` | Harga override di bawah modal atau melampaui batas toleransi tanpa otorisasi Owner. |
+| `403` | `OVERRIDE_APPROVAL_REQUIRED` | Harga override sama dengan atau di bawah modal (`<= modal`) atau diskon melebihi `store_settings.max_cashier_discount_pct` (bawaan `5%`) tanpa `approvalToken` valid (belum dipakai & belum kedaluwarsa) dari PIN Owner. |
 | `404` | `RESOURCE_NOT_FOUND` | Entitas tidak ditemukan atau produk tidak aktif (pada kanal publik). |
+| `409` | `OWNER_PIN_NOT_SET` | Owner belum mengatur PIN 6 digit (`users.pin_hash IS NULL`), sehingga persetujuan override via PIN tidak dapat diproses. |
 | `409` | `INSUFFICIENT_STOCK` | `available_qty < required_base_qty` saat checkout, reservasi pesanan, atau pecah kemasan. |
 | `409` | `DUPLICATE_CODE` / `DUPLICATE_SLUG` / `DUPLICATE_USERNAME` | Pelanggaran constraint unik. |
 | `409` | `DEVICE_LIMIT_REACHED` | Aktivasi perangkat melebihi `store_settings.max_active_pos_devices`. |
@@ -81,7 +82,7 @@
 | `409` | `IDEMPOTENCY_KEY_CONFLICT` | `Idempotency-Key` sama dipakai untuk payload berbeda. |
 | `409` | `IDEMPOTENCY_IN_PROGRESS` | Request identik masih berjalan; lakukan retry setelah header `Retry-After`. |
 | `422` | `FRACTIONAL_QTY_NOT_ALLOWED` | Kuantitas desimal dikirim untuk satuan diskrit (`allow_fractional_qty = false`). |
-| `422` | `RETURN_QTY_EXCEEDED` / `REFUND_EXCEEDS_PAID` | Total kuantitas retur melebihi item dibeli atau total refund melebihi total bayar. |
+| `422` | `RETURN_QTY_EXCEEDED` / `REFUND_EXCEEDS_PAID` / `RETURN_POLICY_VIOLATION` | Total kuantitas retur melebihi item dibeli, total refund melebihi total bayar, atau permintaan melanggar kebijakan `OPEN-04` (mis. `REVERSAL` lewat hari operasional `Asia/Makassar`, retur kemasan > 48 jam, atau metode refund non-tunai ke tunai tanpa konfirmasi persetujuan Owner). |
 | `422` | `PAYMENT_AMOUNT_MISMATCH` | Total pembayaran tidak sesuai kewajiban transaksi POS/retur atau nominal tunai kurang. |
 | `422` | `PAYMENT_EXCEEDS_ORDER_TOTAL` | Akumulasi pembayaran `IN/COMPLETED` pesanan website akan melebihi `web_orders.total_amount` (overpayment dilarang pada v1). |
 | `429` | `RATE_LIMITED` | Melebihi batas permintaan (login, approval, submit pesanan publik). |
@@ -95,8 +96,9 @@
 
 | Method | Path | Akses | Deskripsi |
 |---|---|---|---|
-| `GET` | `/api/v1/health/live` | `PUBLIC` | Cek proses aplikasi aktif. |
-| `GET` | `/api/v1/health/ready` | `PUBLIC` | Cek konektivitas PostgreSQL & Object Storage. |
+| `GET` | `/api/v1/health/live` | `PUBLIC` | Cek proses aplikasi aktif (minimal, tanpa info internal/secret). |
+| `GET` | `/api/v1/health/ready` | `PUBLIC` | Cek konektivitas PostgreSQL & Object Storage (status ringkas tanpa pesan error mentah/kredensial). |
+| `GET` | `/api/v1/health/monitoring` | `OWNER` (`WEB_ADMIN`) | Ringkasan monitoring operasional: status DB & MinIO, penggunaan memori/disk, uptime, serta hasil/jadwal rekonsiliasi stok terjadwal (tanpa secret atau connection string). |
 | `GET` | `/api/v1/public/store-profile` | `PUBLIC` | Profil toko resmi (nama, alamat, WA, jam buka, peta, zona waktu `Asia/Makassar`). |
 | `GET` | `/api/v1/public/categories` | `PUBLIC` | Daftar kategori aktif terurut (`sort_order`). |
 | `GET` | `/api/v1/public/products` | `PUBLIC` | Katalog produk aktif (`?q=&category=&sort=&featured=&page=&limit=`) beserta unit jual `is_web_visible = true`, harga baku, harga coret opsional, dan ketersediaan real-time. |
@@ -117,7 +119,8 @@
 | `POST` | `/api/v1/auth/session/upgrade` | `POS_PENDING` (+ `X-Device-Id`) | Setelah perangkat berstatus `ACTIVE` oleh Owner, menukar JWT `POS_PENDING` menjadi JWT penuh `POS_ACTIVE` + refresh token terikat perangkat. |
 | `POST` | `/api/v1/auth/refresh` | `PUBLIC` (Refresh Token) | Rotasi refresh token untuk `WEB_ADMIN` atau `POS_ACTIVE` (ditolak jika user nonaktif atau perangkat `REVOKED`). |
 | `POST` | `/api/v1/auth/logout` | `WEB_ADMIN` \| `POS_PENDING` \| `POS_ACTIVE` | Mencabut refresh token sesi aktif. |
-| `POST` | `/api/v1/auth/owner-approval` | `POS_ACTIVE` (Rate-limited) | Memverifikasi persetujuan Owner untuk override harga di bawah modal/di luar toleransi dan menerbitkan `approvalToken` berumur pendek terikat ke item/harga target. *Mekanisme input menunggu `OPEN-02`.* |
+| `PUT` | `/api/v1/auth/owner-pin` | `OWNER` (`WEB_ADMIN`) | *(Fase 2)* Menetapkan atau mengubah PIN persetujuan **6 digit** Owner secara aman (`currentPassword`, `pin`, `confirmPin`). Wajib verifikasi ulang password Owner aktif, menyimpan hash **Argon2id** ke `users.pin_hash` (karena bootstrap Tahap 5 menyetel `pin_hash = NULL`), dan mencatat `OWNER_PIN_SET` / `OWNER_PIN_UPDATED` di `audit_logs`. |
+| `POST` | `/api/v1/auth/owner-approval` | `POS_ACTIVE` (+ `X-Device-Id`, Rate-limited) | *(Fase 2 — `OPEN-02 DECIDED`)* Memverifikasi **PIN 6 digit Owner** (Argon2id terhadap `users.pin_hash`) yang dimasukkan pada perangkat POS kasir untuk override harga sama dengan/di bawah modal (`<= modal`) atau diskon `> max_cashier_discount_pct` (bawaan `5%`). Menolak `409 OWNER_PIN_NOT_SET` bila PIN belum diatur, menolak `401 INVALID_OWNER_PIN` jika salah, membatasi percobaan gagal (`429 RATE_LIMITED`), mencatat setiap hasil (`OWNER_APPROVAL_GRANTED` / `OWNER_APPROVAL_DENIED`) ke `audit_logs`, dan menerbitkan `approvalToken` sekali pakai berumur pendek terikat ke perangkat, kasir, serta item/harga target (konsumsi JTI persisten di PostgreSQL `owner_approval_token_consumptions`) **tanpa** membuat sesi login Owner. Tanpa remote approval di v1. |
 
 ---
 
@@ -125,8 +128,8 @@
 
 | Method | Path | Akses | Deskripsi |
 |---|---|---|---|
-| `GET` / `PATCH` | `/api/v1/settings` | `OWNER` | Membaca / memperbarui `store_settings` (profil toko, `maxActivePosDevices`, kebijakan override, konfigurasi struk). Dicatat di `audit_logs`. |
-| `GET` / `POST` / `PATCH` | `/api/v1/users` / `/:id` | `OWNER` | Kelola akun `CASHIER` individual (buat, ubah, nonaktifkan, reset password/PIN). Menonaktifkan user mencabut seluruh refresh token aktifnya. |
+| `GET` / `PATCH` | `/api/v1/settings` | `OWNER` | Membaca / memperbarui `store_settings` (profil toko, `maxActivePosDevices`, konfigurasi struk; serta pada Fase 2: `maxCashierDiscountPct` dengan nilai awal `5.00` sesuai `OPEN-03` dan status `priceOverridePolicyMode = "OWNER_PIN"` sesuai `OPEN-02`). Dicatat di `audit_logs`. |
+| `GET` / `POST` / `PATCH` | `/api/v1/users` / `/:id` | `OWNER` | Kelola akun `CASHIER` individual (buat, ubah, nonaktifkan, reset password). Menonaktifkan user mencabut seluruh refresh token aktifnya. *(PIN approval 6 digit khusus milik `OWNER` dan dikelola terpisah melalui `PUT /api/v1/auth/owner-pin`.)* |
 | `GET` | `/api/v1/devices` | `OWNER` | Daftar seluruh perangkat POS (`PENDING`, `ACTIVE`, `REVOKED`), pendaftar, waktu terakhir aktif, dan kuota (`activeCount / maxActivePosDevices`). |
 | `POST` | `/api/v1/devices/:id/activate` | `OWNER` | Mengaktifkan perangkat `PENDING` → `ACTIVE` secara atomik dengan `SELECT store_settings FOR UPDATE` + cek kuota. Dicatat di `audit_logs`. |
 | `POST` | `/api/v1/devices/:id/revoke` | `OWNER` | Mencabut perangkat → `REVOKED` dan langsung mencabut seluruh `refresh_tokens` perangkat tersebut. |
@@ -171,10 +174,10 @@
 | `GET` | `/api/v1/pos/sync/catalog` | `POS_ACTIVE` | Delta sync katalog untuk cache SQLite (`?updatedSince=ISO8601`). |
 | `GET` | `/api/v1/pos/lookup/code/:code` | `POS_ACTIVE` | Lookup real-time hasil scan barcode/QR → mengembalikan tepat 1 `product_unit` + harga baku + `availableQty`. |
 | `POST` | `/api/v1/pos/cart/validate` | `POS_ACTIVE` | Validasi ulang draft keranjang lokal setelah online kembali (deteksi perubahan harga, stok, atau kebutuhan approval override). |
-| `POST` | `/api/v1/pos/sales` | `POS_ACTIVE` (**`Idempotency-Key`**) | Checkout final POS atomik (two-phase idempotency, row locking, kalkulasi ulang server-side, MWA snapshot, split/single `payments` `IN/COMPLETED` yang **wajib melunasi penuh `total_amount`** sehingga `sales.payment_status` selalu dimulai dari `paid`, `stock_movements`, `audit_logs`). |
+| `POST` | `/api/v1/pos/sales` | `POS_ACTIVE` (**`Idempotency-Key`**) | Checkout final POS atomik (two-phase idempotency, row locking, kalkulasi ulang server-side, penegakan kebijakan `OPEN-03`: diskon `<= maxCashierDiscountPct` [5%] & harga `> modal` tanpa approval, sedangkan diskon `> maxCashierDiscountPct` atau harga `<= modal` wajib `approvalToken` valid dari PIN Owner dengan konsumsi JTI persisten atomik di `owner_approval_token_consumptions`, MWA snapshot, split/single `payments` `IN/COMPLETED` yang **wajib melunasi penuh `total_amount`** sehingga `sales.payment_status` selalu dimulai dari `paid`, `stock_movements`, `audit_logs`). |
 | `GET` | `/api/v1/pos/sales` | `POS_ACTIVE` \| `WEB_ADMIN` | Riwayat transaksi (`CASHIER` dibatasi pada transaksi miliknya sendiri; `OWNER` melihat semua). `paymentStatus` bernilai `paid` \| `partially_refunded` \| `refunded`. |
 | `GET` | `/api/v1/pos/sales/:id/receipt` | `POS_ACTIVE` \| `WEB_ADMIN` | Payload struk digital & cetak ulang printer ESC/POS (`CASHIER` dibatasi transaksi sendiri). |
-| `POST` | `/api/v1/pos/sales/:id/returns` | **`OWNER`** (**`Idempotency-Key`**) | Eksekusi `PARTIAL_RETURN`, `FULL_RETURN`, atau `REVERSAL` secara atomik: validasi sisa kuantitas, restock (`GOOD_RESTOCK` → `SALE_RETURN_IN` + MWA) atau catat rusak (`DAMAGED_NO_RESTOCK`), catat 1+ baris refund keluar di `payments` (`direction = OUT`, mendukung split refund), perbarui `sales.status` & `sales.payment_status` (`paid` → `partially_refunded` / `refunded`), dan catat `audit_logs`. |
+| `POST` | `/api/v1/pos/sales/:id/returns` | **`OWNER`** (**`Idempotency-Key`**) | Eksekusi `PARTIAL_RETURN`, `FULL_RETURN`, atau `REVERSAL` secara atomik dengan penegakan kebijakan `OPEN-04`:<br>• `REVERSAL`: hanya di hari kalender `Asia/Makassar` yang sama dengan `sales.completed_at`, restock penuh barang layak jual, wajib `reason`.<br>• Retur barang kemasan: maks 2 × 24 jam sejak `sales.completed_at`, verifikasi struk, kemasan tersegel utuh → `GOOD_RESTOCK` (`SALE_RETURN_IN` + MWA historis).<br>• Barang curah/timbang/mudah rusak/kemasan terbuka: hanya jika cacat saat pembelian → wajib `DAMAGED_NO_RESTOCK` (tidak menambah `on_hand_qty`).<br>• Refund (`refundPayments`, `payments` `direction = OUT`): tunai→tunai, transfer/QRIS diutamakan `BANK_TRANSFER`; refund `CASH` untuk pembayaran non-tunai wajib persetujuan eksplisit `OWNER` + alasan tercatat di `audit_logs`.<br>Memperbarui `sales.status` & `sales.payment_status` (`paid` → `partially_refunded` / `refunded`) dan mencatat `audit_logs`. |
 
 **Contoh Payload `POST /api/v1/pos/sales` (Mendukung Split Payment):**
 ```json
@@ -231,7 +234,7 @@
 |---|---|---|---|
 | `GET` / `GET :id` | `/api/v1/web-orders` / `/:id` | `OWNER` | Daftar & detail pesanan (`?q=&orderStatus=&paymentStatus=&from=&to=&page=&limit=`), termasuk status reservasi, daftar `payments`, dan cost snapshot (terisi setelah `selesai`). |
 | `PATCH` | `/api/v1/web-orders/:id/status` | `OWNER` (**`Idempotency-Key`**) | Ubah `order_status` sesuai mesin state (dilindungi `idempotency_records` dengan `resource_type = 'WEB_ORDER'`; setiap transisi status memakai `Idempotency-Key` tersendiri):<br>• `baru -> diproses`: reservasi stok (`WEB_ORDER_RESERVE`).<br>• `diproses -> siap_diambil`: reservasi tetap aktif.<br>• `siap_diambil -> selesai`: syarat `payment_status = paid`; kurangi fisik & lepas reservasi (`WEB_ORDER_FULFILL`) sekaligus **menetapkan `avg_unit_cost_snapshot`, `line_cost_total`, `total_cost_amount`, dan `gross_profit_estimate`**.<br>• `-> dibatalkan`: lepas reservasi bila ada (`WEB_ORDER_RELEASE`). |
-| `POST` | `/api/v1/web-orders/:id/payments` | `OWNER` (**`Idempotency-Key`**) | Mencatat entri ledger `payments` untuk pesanan web (dilindungi `idempotency_records`, `resource_type = 'PAYMENT'`): `direction = "IN"` (status `PENDING` menunggu verifikasi atau langsung `COMPLETED`, mendukung DP/split payment) atau `direction = "OUT"` (refund sebagian/penuh bila pesanan dibatalkan/disesuaikan). Saat mencatat `IN/COMPLETED`, server mengunci `web_orders FOR UPDATE` dan menolak `422 PAYMENT_EXCEEDS_ORDER_TOTAL` bila akumulasi `total_paid` melebihi `web_orders.total_amount`. Otomatis menghitung ulang `web_orders.payment_status` (`unpaid` \| `partially_paid` \| `paid` saat `total_paid = total_amount` \| `partially_refunded` \| `refunded`). |
+| `POST` | `/api/v1/web-orders/:id/payments` | `OWNER` (**`Idempotency-Key`**) | Mencatat entri ledger `payments` untuk pesanan web (dilindungi `idempotency_records`, `resource_type = 'PAYMENT'`): `direction = "IN"` (status `PENDING` menunggu verifikasi atau langsung `COMPLETED`, mendukung DP/split payment) atau `direction = "OUT"` (refund sebagian/penuh bila pesanan dibatalkan/disesuaikan, mengikuti prinsip kesesuaian metode refund `OPEN-04`: tunai→tunai, transfer/QRIS diutamakan transfer bank, atau tunai dengan persetujuan Owner). Saat mencatat `IN/COMPLETED`, server mengunci `web_orders FOR UPDATE` dan menolak `422 PAYMENT_EXCEEDS_ORDER_TOTAL` bila akumulasi `total_paid` melebihi `web_orders.total_amount`. Otomatis menghitung ulang `web_orders.payment_status` (`unpaid` \| `partially_paid` \| `paid` saat `total_paid = total_amount` \| `partially_refunded` \| `refunded`). |
 | `PATCH` | `/api/v1/payments/:id/confirm` | `OWNER` (**`Idempotency-Key`**) | Mengonfirmasi baris `payments` yang masih `PENDING` menjadi `COMPLETED` (`paid_at = NOW()`), mengunci `web_orders FOR UPDATE` untuk memvalidasi `total_paid + amount <= web_orders.total_amount` (tolak `422 PAYMENT_EXCEEDS_ORDER_TOTAL` bila berlebih), dan menghitung ulang `payment_status` induk. Dilindungi `idempotency_records` agar retry setelah respons terputus mengembalikan `200 OK` (`X-Idempotent-Replayed: true`), sementara request baru pada pembayaran yang sudah `COMPLETED` tetap ditolak `409 INVALID_STATUS_TRANSITION`. |
 | `PATCH` | `/api/v1/payments/:id/cancel` | `OWNER` (*opsional `Idempotency-Key`*) | Membatalkan baris `payments` yang masih **`PENDING`** menjadi `CANCELLED` (wajib `reason`). Ditolak `409 PAYMENT_IMMUTABLE` apabila status sudah `COMPLETED`. |
 
@@ -271,13 +274,18 @@ sequenceDiagram
 
 ---
 
-### 2.8 Laporan & Audit Log (`OWNER` Only)
+### 2.8 Laporan & Audit Log (`OWNER` Only — Fase 6A)
+
+Seluruh endpoint di bawah ini **khusus `OWNER` (`WEB_ADMIN`)** dan menolak `CASHIER` (`403 FORBIDDEN_ROLE`). Rentang tanggal (`period=daily|weekly|monthly|custom`, `date`, `from`, `to` berformat `YYYY-MM-DD`) dievaluasi berdasarkan batas hari **`Asia/Makassar` (WITA)**.
 
 | Method | Path | Akses | Deskripsi |
 |---|---|---|---|
-| `GET` | `/api/v1/reports/sales-summary` | `OWNER` | Omzet, jumlah transaksi, total retur, penjualan bersih, estimasi HPP (MWA konsisten: POS bersih + `web_orders` berstatus `selesai` pada `completed_at`), dan estimasi laba kotor (`?from=&to=&channel=ALL\|POS\|WEB`). |
-| `GET` | `/api/v1/reports/sales-by-product` | `OWNER` | Kuantitas terjual bersih, omzet, HPP snapshot, dan estimasi laba per produk/satuan. |
-| `GET` | `/api/v1/reports/sales-by-cashier` | `OWNER` | Jumlah transaksi, omzet, jumlah/nilai price override per kasir & perangkat. |
-| `GET` | `/api/v1/reports/payments` | `OWNER` | Rekap arus kas ledger `payments` (`COMPLETED`): total `IN`, total `OUT` (refund), dan bersih per metode (`CASH`, `BANK_TRANSFER`, `QRIS_MANUAL`). |
-| `GET` | `/api/v1/reports/inventory-valuation` | `OWNER` | Nilai persediaan saat ini (`SUM(on_hand_qty * avg_unit_cost)`) dan daftar stok menipis. |
-| `GET` | `/api/v1/audit-logs` | `OWNER` | Penelusuran audit log (`?actorId=&action=&entityType=&from=&to=&page=&limit=`). |
+| `GET` | `/api/v1/reports/sales-summary` | `OWNER` | Ringkasan penjualan (harian/mingguan/bulanan/rentang): jumlah transaksi, gross sales, diskon, net sales, jumlah retur/reversal, refund, net sales setelah koreksi, item terjual, dan deret harian WITA (`?period=&date=&from=&to=&channel=ALL\|POS\|WEB`). |
+| `GET` | `/api/v1/reports/sales-by-product` | `OWNER` | Breakdown penjualan per produk & satuan jual (tidak mencampur multi-unit): SKU, satuan jual, kuantitas, revenue, diskon, retur, net quantity, net revenue, dan paginasi (`?period=&date=&from=&to=&channel=&page=&limit=`). |
+| `GET` | `/api/v1/reports/sales-by-cashier` | `OWNER` | Performa per kasir (berdasarkan aktor pembuat transaksi): jumlah transaksi, total penjualan, diskon, retur, refund, dan net sales. |
+| `GET` | `/api/v1/reports/payments-cash-flow` | `OWNER` | Rekap arus kas dari sumber tunggal tabel `payments`, dipisah berdasarkan `direction` (`IN`/`OUT`), `method` (`CASH`, `BANK_TRANSFER`, `QRIS_MANUAL`), dan `status` (`COMPLETED`, `PENDING`, `CANCELLED`). Pembayaran `PENDING` tidak dihitung sebagai uang diterima; refund `OUT` tidak dihitung sebagai pendapatan. |
+| `GET` | `/api/v1/reports/hpp-gross-profit` | `OWNER` | Estimasi HPP & laba kotor berbasis **historical MWA cost snapshot** (`sale_items` & `web_order_items` yang sudah `selesai`), memperhitungkan retur `GOOD_RESTOCK`, mengecualikan web order belum `selesai`, tanpa floating-point (integer Rupiah / `BigInt`). |
+| `GET` | `/api/v1/reports/inventory-valuation` | `OWNER` | Valuasi stok aktual per `stock_pool` (`onHandQty`, `reservedQty`, `availableQty`, `avgUnitCost`, estimasi nilai persediaan) tanpa menghitung `reservedQty` sebagai terjual dan tanpa double-counting produk `SHARED`/`SEPARATE`. |
+| `GET` | `/api/v1/reports/reconciliation-status` | `OWNER` | Status rekonsiliasi stok terbaru (menjalankan/menyajikan verifikasi `POST /api/v1/inventory/reconcile` & hasil scheduler): status keseluruhan, jumlah pool diperiksa, pool anomali, sequence gap, saldo mismatch, average-cost chain mismatch, reservation mismatch, dan timestamp. |
+| `GET` | `/api/v1/audit-logs` | `OWNER` | Penelusuran **read-only** `audit_logs` dengan filter (`?actorId=&action=&entityType=&from=&to=&page=&limit=`). Tidak menyediakan endpoint mutasi/hapus. |
+| `GET` | `/api/v1/audit-logs/:id` | `OWNER` | Detail satu entri `audit_logs` (read-only), termasuk metadata JSON & `request_id`. |
