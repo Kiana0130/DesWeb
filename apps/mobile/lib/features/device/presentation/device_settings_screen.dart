@@ -6,12 +6,48 @@ import '../../../core/network/pos_api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../owner_tools/data/owner_catalog_repository.dart';
+import '../../owner_tools/presentation/quick_add_product_screen.dart';
+import '../../owner_tools/presentation/quick_price_stock_screen.dart';
 import '../../printer/presentation/printer_controller.dart';
 import '../../printer/presentation/printer_management_screen.dart';
 import '../../sync/presentation/sync_controller.dart';
 
-class DeviceSettingsScreen extends StatelessWidget {
+class DeviceSettingsScreen extends StatefulWidget {
   const DeviceSettingsScreen({super.key});
+
+  @override
+  State<DeviceSettingsScreen> createState() => _DeviceSettingsScreenState();
+}
+
+class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
+  OwnerTodaySummary? _todaySummary;
+  bool _loadingSummary = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final isOwner = context.read<AuthController>().session?.user.isOwner == true;
+      if (isOwner) _loadOwnerSummary();
+    });
+  }
+
+  Future<void> _loadOwnerSummary() async {
+    if (_loadingSummary) return;
+    setState(() => _loadingSummary = true);
+    try {
+      final repo = OwnerCatalogRepository(apiClient: context.read<PosApiClient>());
+      final summary = await repo.getTodaySummary();
+      if (!mounted) return;
+      setState(() => _todaySummary = summary);
+    } catch (_) {
+      // Abaikan bila offline; kasir tetap bisa memakai aplikasi
+    } finally {
+      if (mounted) setState(() => _loadingSummary = false);
+    }
+  }
 
   Future<void> _confirmLogout(BuildContext context) async {
     final confirmed = await showDialog<bool>(
@@ -39,10 +75,86 @@ class DeviceSettingsScreen extends StatelessWidget {
     final conn = context.watch<ConnectivityService>();
     final printerCtrl = context.watch<PrinterController?>();
     final apiClient = context.read<PosApiClient>();
+    final isOwner = auth.session?.user.isOwner == true;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (isOwner) ...[
+          Card(
+            key: const Key('owner-store-tools-card'),
+            color: AppColors.mintBg,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: AppColors.brand),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Kelola Toko (Khusus Owner)',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.forest,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _loadingSummary ? null : _loadOwnerSummary,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        tooltip: 'Muat ulang ringkasan hari ini',
+                      ),
+                    ],
+                  ),
+                  if (_todaySummary != null) ...[
+                    const SizedBox(height: 6),
+                    _SettingTile(
+                      label: 'Omzet Bersih Hari Ini',
+                      value: PosFormatters.rupiah(_todaySummary!.netSalesAfterCorrections),
+                    ),
+                    _SettingTile(
+                      label: 'Transaksi / Stok Menipis',
+                      value:
+                          '${_todaySummary!.transactionCount} trx · ${_todaySummary!.lowStockCount} stok menipis',
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    key: const Key('owner-open-quick-add-btn'),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const QuickAddProductScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.add_box_outlined),
+                    label: const Text('Scan / Tambah Barang Baru'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const Key('owner-open-quick-price-stock-btn'),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const QuickPriceStockScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Ubah Harga & Tambah Stok'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),

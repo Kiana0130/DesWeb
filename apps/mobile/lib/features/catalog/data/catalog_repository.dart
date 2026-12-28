@@ -25,6 +25,65 @@ class CatalogRepository {
     return rows.map(CachedCategory.fromDb).toList();
   }
 
+  /// Ambil satu produk beserta seluruh satuan jual aktifnya dari cache lokal
+  /// (dipakai untuk menampilkan seluruh harga eceran + renteng/dus saat Cek Harga).
+  Future<ProductWithUnits?> getProductById(String productId) async {
+    final db = await _database.database;
+    final productRows = await db.rawQuery('''
+      SELECT p.*, c.name AS category_name
+      FROM products_cache p
+      LEFT JOIN categories_cache c ON c.id = p.category_id
+      WHERE p.id = ?
+      LIMIT 1
+    ''', [productId]);
+    if (productRows.isEmpty) return null;
+
+    final r = productRows.first;
+    final unitRows = await db.rawQuery('''
+      SELECT u.*, sp.cached_available_qty
+      FROM product_units_cache u
+      INNER JOIN stock_pools_cache sp ON sp.id = u.stock_pool_id
+      WHERE u.product_id = ?
+        AND u.is_active = 1
+        AND sp.is_active = 1
+      ORDER BY u.sell_price ASC, u.name ASC
+    ''', [productId]);
+
+    final units = unitRows
+        .map(
+          (row) => CachedProductUnit(
+            id: row['id'].toString(),
+            productId: productId,
+            stockPoolId: row['stock_pool_id'].toString(),
+            name: row['name'].toString(),
+            unitSymbol: row['unit_symbol'].toString(),
+            deductionQty: DecimalQty.parseOrZero(row['deduction_qty']?.toString()),
+            sellPrice: (row['sell_price'] as num?)?.toInt() ?? 0,
+            originalPrice: (row['original_price'] as num?)?.toInt(),
+            allowFractionalQty: (row['allow_fractional_qty'] as num?)?.toInt() == 1,
+            isActive: true,
+            cachedAvailableBaseQty: DecimalQty.parseOrZero(row['cached_available_qty']?.toString()),
+            updatedAt: row['updated_at'].toString(),
+          ),
+        )
+        .toList();
+
+    return ProductWithUnits(
+      id: productId,
+      sku: r['sku']?.toString(),
+      name: r['name'].toString(),
+      slug: r['slug'].toString(),
+      categoryId: r['category_id'].toString(),
+      categoryName: r['category_name']?.toString(),
+      description: r['description']?.toString(),
+      imageUrl: r['image_url']?.toString(),
+      stockMode: r['stock_mode']?.toString() ?? 'SHARED',
+      isActive: (r['is_active'] as num?)?.toInt() == 1,
+      units: units,
+      updatedAt: r['updated_at'].toString(),
+    );
+  }
+
   /// Cari produk aktif (berdasarkan nama, SKU, atau kode barcode/QR) dan sertakan
   /// seluruh `product_units` aktif yang terikat pada stock pool aktif.
   Future<List<ProductWithUnits>> searchProducts({

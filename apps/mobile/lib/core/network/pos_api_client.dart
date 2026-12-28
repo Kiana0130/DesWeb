@@ -103,6 +103,122 @@ class PosApiClient {
     );
   }
 
+  Future<ApiResponse> patch(
+    String path, {
+    Object? body,
+    String? idempotencyKey,
+    bool includeAuth = true,
+    bool includeDeviceId = true,
+    bool allowRefresh = true,
+  }) {
+    return _request(
+      method: 'PATCH',
+      path: path,
+      body: body,
+      idempotencyKey: idempotencyKey,
+      includeAuth: includeAuth,
+      includeDeviceId: includeDeviceId,
+      allowRefresh: allowRefresh,
+    );
+  }
+
+  Future<ApiResponse> postMultipartFile(
+    String path, {
+    required String fieldName,
+    required String filePath,
+    bool includeAuth = true,
+    bool includeDeviceId = true,
+    bool allowRefresh = true,
+    bool retried = false,
+  }) async {
+    final normalizedPath = path.startsWith('/') ? path : '/$path';
+    final uri = _buildUri(normalizedPath, null);
+    final requestId = IdempotencyHelper.generateUuidV4();
+
+    final req = http.MultipartRequest('POST', uri);
+    req.headers['Accept'] = 'application/json';
+    req.headers['X-Request-Id'] = requestId;
+
+    if (includeAuth) {
+      final token = await _secureStorage.read(SecureStorageKeys.accessToken);
+      if (token != null && token.isNotEmpty) {
+        req.headers['Authorization'] = 'Bearer $token';
+      }
+    }
+    if (includeDeviceId) {
+      final deviceUuid = await _secureStorage.read(SecureStorageKeys.deviceIdentifier);
+      if (deviceUuid != null && deviceUuid.isNotEmpty) {
+        req.headers['X-Device-Id'] = deviceUuid;
+      }
+    }
+
+    req.files.add(await http.MultipartFile.fromPath(fieldName, filePath));
+
+    final http.Response response;
+    try {
+      final streamed = await _httpClient.send(req).timeout(const Duration(seconds: 40));
+      response = await http.Response.fromStream(streamed).timeout(const Duration(seconds: 40));
+    } on TimeoutException {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'TIMEOUT',
+        message: 'Unggah foto melebihi batas waktu.',
+        isTimeout: true,
+      );
+    } on SocketException {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'NETWORK_ERROR',
+        message: 'Tidak dapat terhubung ke server.',
+        isNetworkError: true,
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'NETWORK_ERROR',
+        message: 'Koneksi ke server terputus saat unggah foto.',
+        isNetworkError: true,
+      );
+    }
+
+    final parsed = _tryDecodeJson(response.body);
+    if (response.statusCode == 401 && includeAuth && allowRefresh && !retried) {
+      await refreshTokensSingleFlight();
+      return postMultipartFile(
+        path,
+        fieldName: fieldName,
+        filePath: filePath,
+        includeAuth: includeAuth,
+        includeDeviceId: includeDeviceId,
+        allowRefresh: allowRefresh,
+        retried: true,
+      );
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final err = _buildApiException(response, parsed);
+      if (err.isDeviceRevoked) {
+        await clearSessionTokensOnly();
+        onDeviceRevoked?.call(err.userMessage);
+      }
+      throw err;
+    }
+
+    final data = parsed is Map<String, dynamic> && parsed.containsKey('data')
+        ? parsed['data']
+        : parsed;
+    final meta = parsed is Map<String, dynamic> && parsed['meta'] is Map<String, dynamic>
+        ? parsed['meta'] as Map<String, dynamic>
+        : null;
+
+    return ApiResponse(
+      statusCode: response.statusCode,
+      data: data,
+      meta: meta,
+      requestId: response.headers['x-request-id'] ?? meta?['requestId']?.toString(),
+    );
+  }
+
   Future<ApiResponse> _request({
     required String method,
     required String path,

@@ -1,0 +1,5 @@
+# Salin file ini menjadi `key.properties` (JANGAN pernah commit `key.properties` atau `.jks` ke Git!)
+storePassword=GANTI_PASSWORD_KEYSTORE
+keyPassword=GANTI_PASSWORD_KEY
+keyAlias=cahaya-maspul-release
+storeFile=/path/aman/di-luar-repo/cahaya-maspul-release.jks

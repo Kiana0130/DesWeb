@@ -14,9 +14,12 @@ describe('Tahap E–I & L — Admin Owner Views (Catalog, Devices Quota, Setting
     vi.restoreAllMocks()
   })
 
-  it('ProductFormModal never exposes direct stock balance input and creates product via API', async () => {
+  it('ProductFormModal creates product cleanly via API and records optional opening stock via ledger endpoint', async () => {
     const createSpy = vi.spyOn(catalogApi, 'createProduct').mockResolvedValue({
-      data: { id: 'p-new', name: 'Beras 5kg' },
+      data: { id: 'p-new', name: 'Beras 5kg', stockPools: [{ id: 'pool-1' }] },
+    })
+    const openingSpy = vi.spyOn(inventoryApi, 'recordOpeningBalance').mockResolvedValue({
+      data: { id: 'mov-1' },
     })
 
     const wrapper = mount(ProductFormModal, {
@@ -28,18 +31,28 @@ describe('Tahap E–I & L — Admin Owner Views (Catalog, Devices Quota, Setting
       global: { stubs: { Teleport: true } },
     })
 
-    // Ensure no direct stock balance field exists
+    // Ensure no direct stock balance mutation field on product payload
     expect(wrapper.find('#product-stock').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Saldo stok awal selalu dimulai dari 0')
+    expect(wrapper.text()).toContain('Satuan Biasa')
+    expect(wrapper.text()).toContain('Eceran + Renteng / Pack / Dus')
 
     await wrapper.find('#pf-name').setValue('Beras 5kg')
-    await wrapper.find('input[placeholder="Harga jual (Rp)"]').setValue('70000')
+    await wrapper.find('input[placeholder="Contoh: 3500"]').setValue('70000')
+    await wrapper.find('input[placeholder="Contoh: 40 (boleh kosong dulu)"]').setValue('10')
+    await wrapper.find('input[placeholder="Contoh: 2800 (untuk hitung untung)"]').setValue('62000')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
     expect(createSpy).toHaveBeenCalledTimes(1)
     expect(createSpy.mock.calls[0][0].name).toBe('Beras 5kg')
     expect(createSpy.mock.calls[0][0].units[0].sellPrice).toBe(70000)
+    expect(createSpy.mock.calls[0][0].stockPools[0].onHandQty).toBeUndefined()
+    expect(openingSpy).toHaveBeenCalledTimes(1)
+    expect(openingSpy.mock.calls[0][0]).toMatchObject({
+      stockPoolId: 'pool-1',
+      qty: '10.000',
+      unitCost: '62000.0000',
+    })
   })
 
   it('DevicesManagementView displays quota and surfaces DEVICE_LIMIT_REACHED cleanly', async () => {

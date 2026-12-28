@@ -317,6 +317,7 @@ onMounted(async () => {
       :product="editingProduct"
       :categories="categories"
       @saved="loadProducts(pagination.page)"
+      @categories-updated="loadCategories"
     />
 
     <ProductManageModal

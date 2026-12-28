@@ -29,38 +29,25 @@ const route = useRoute()
 
 const navGroups = [
   {
-    label: 'Ringkasan',
-    links: [{ label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard }],
-  },
-  {
-    label: 'Katalog & Stok',
+    label: 'Operasional Harian',
     links: [
-      { label: 'Kategori', to: '/admin/kategori', icon: FolderTree },
-      { label: 'Produk', to: '/admin/produk', icon: Package },
-      { label: 'Inventaris', to: '/admin/inventaris', icon: Boxes },
-      { label: 'Pembelian', to: '/admin/pembelian', icon: ShoppingBag },
-    ],
-  },
-  {
-    label: 'Transaksi',
-    links: [
+      { label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard },
+      { label: 'Produk & Harga', to: '/admin/produk', icon: Package },
+      { label: 'Stok & Inventaris', to: '/admin/inventaris', icon: Boxes },
+      { label: 'Kulakan / Pembelian', to: '/admin/pembelian', icon: ShoppingBag },
       { label: 'Pesanan Web', to: '/admin/pesanan', icon: ClipboardList },
-      { label: 'Riwayat POS', to: '/admin/transaksi-pos', icon: Receipt },
+      { label: 'Riwayat Kasir POS', to: '/admin/transaksi-pos', icon: Receipt },
     ],
   },
   {
-    label: 'Laporan & Audit',
+    label: 'Laporan & Pengaturan',
     links: [
       { label: 'Laporan & HPP', to: '/admin/laporan', icon: BarChart3 },
-      { label: 'Audit Log', to: '/admin/audit-log', icon: FileSearch },
-    ],
-  },
-  {
-    label: 'Kontrol Toko',
-    links: [
+      { label: 'Kategori Barang', to: '/admin/kategori', icon: FolderTree },
       { label: 'Akun Kasir', to: '/admin/pengguna', icon: Users },
-      { label: 'Perangkat POS', to: '/admin/perangkat', icon: Smartphone },
+      { label: 'Perangkat HP POS', to: '/admin/perangkat', icon: Smartphone },
       { label: 'Pengaturan & PIN', to: '/admin/pengaturan', icon: Settings },
+      { label: 'Audit Log', to: '/admin/audit-log', icon: FileSearch },
     ],
   },
 ]

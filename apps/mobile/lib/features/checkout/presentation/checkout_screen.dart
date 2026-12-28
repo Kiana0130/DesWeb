@@ -333,6 +333,34 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(labelText: 'Uang Tunai Diterima (Rp)'),
                       ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          ActionChip(
+                            key: Key('cash-quick-exact-$idx'),
+                            label: const Text('Uang Pas', style: TextStyle(fontSize: 12)),
+                            onPressed: () {
+                              setState(() {
+                                row.tenderedCtrl.text = '$amt';
+                              });
+                            },
+                          ),
+                          for (final denom in const [5000, 10000, 20000, 50000, 100000])
+                            ActionChip(
+                              label: Text(
+                                PosFormatters.rupiah(denom),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  row.tenderedCtrl.text = '$denom';
+                                });
+                              },
+                            ),
+                        ],
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         'Kembalian: ${PosFormatters.rupiah(change)}',

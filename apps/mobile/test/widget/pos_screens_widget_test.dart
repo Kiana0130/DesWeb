@@ -27,6 +27,7 @@ import 'package:cahaya_maspul_pos/features/history/data/sales_history_repository
 import 'package:cahaya_maspul_pos/features/receipt/data/receipt_repository.dart';
 import 'package:cahaya_maspul_pos/features/receipt/domain/receipt_models.dart';
 import 'package:cahaya_maspul_pos/features/receipt/presentation/receipt_screen.dart';
+import 'package:cahaya_maspul_pos/features/scanner/presentation/scanner_screen.dart';
 import 'package:cahaya_maspul_pos/features/sync/data/catalog_sync_repository.dart';
 import 'package:cahaya_maspul_pos/features/sync/presentation/sync_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -442,15 +443,111 @@ void main() {
 
     expect(find.text('Rp70.000'), findsWidgets);
 
-    // Update cash tendered to 100000 -> change Rp30.000
-    await tester.enterText(find.byKey(const Key('payment-tendered-0')), '100000');
+    // Update cash tendered via quick chip Rp100.000 -> change Rp30.000, then Uang Pas -> Rp0
+    await tester.tap(find.text('Rp100.000'));
     await tester.pump();
     expect(find.text('Kembalian: Rp30.000'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cash-quick-exact-0')));
+    await tester.pump();
+    expect(find.text('Kembalian: Rp0'), findsOneWidget);
 
     // Add split payment row
     await tester.tap(find.byKey(const Key('add-split-payment-btn')));
     await tester.pumpAndSettle();
+    await tester.dragUntilVisible(
+      find.byKey(const Key('payment-amount-1')),
+      find.byType(ListView),
+      const Offset(0, -250),
+    );
     expect(find.byKey(const Key('payment-amount-1')), findsOneWidget);
+  });
+
+  testWidgets('ScannerScreen in priceCheck mode shows all units & prices without auto-adding to cart', (tester) async {
+    final h = await _buildHarness(initialOnline: false);
+    addTearDown(() async => tester.runAsync(h.dispose));
+
+    await tester.runAsync(() async {
+      final db = await h.db.database;
+      await db.insert('categories_cache', {
+        'id': 'cat-kopi',
+        'name': 'Kopi & Minuman',
+        'slug': 'kopi-minuman',
+        'sort_order': 1,
+        'is_active': 1,
+        'updated_at': '2026-12-28T00:00:00Z',
+      });
+      await db.insert('products_cache', {
+        'id': 'p-kopi',
+        'name': 'Kopi Kapal Api',
+        'slug': 'kopi-kapal-api',
+        'category_id': 'cat-kopi',
+        'stock_mode': 'SHARED',
+        'is_active': 1,
+        'updated_at': '2026-12-28T00:00:00Z',
+      });
+      await db.insert('stock_pools_cache', {
+        'id': 'sp-kopi',
+        'product_id': 'p-kopi',
+        'name': 'Stok Utama',
+        'base_unit': 'sct',
+        'cached_available_qty': '25.000',
+        'is_active': 1,
+        'updated_at': '2026-12-28T00:00:00Z',
+      });
+      await db.insert('product_units_cache', {
+        'id': 'u-sct',
+        'product_id': 'p-kopi',
+        'stock_pool_id': 'sp-kopi',
+        'name': 'Sachet',
+        'unit_symbol': 'sct',
+        'deduction_qty': '1.000',
+        'sell_price': 2000,
+        'allow_fractional_qty': 0,
+        'is_active': 1,
+        'updated_at': '2026-12-28T00:00:00Z',
+      });
+      await db.insert('product_units_cache', {
+        'id': 'u-rtg',
+        'product_id': 'p-kopi',
+        'stock_pool_id': 'sp-kopi',
+        'name': 'Renteng (isi 10)',
+        'unit_symbol': 'rtg',
+        'deduction_qty': '10.000',
+        'sell_price': 18000,
+        'allow_fractional_qty': 0,
+        'is_active': 1,
+        'updated_at': '2026-12-28T00:00:00Z',
+      });
+      await db.insert('product_codes_cache', {
+        'id': 'code-kopi',
+        'product_unit_id': 'u-sct',
+        'code_type': 'FACTORY_BARCODE',
+        'code': '8991002101111',
+        'is_active': 1,
+        'updated_at': '2026-12-28T00:00:00Z',
+      });
+    });
+
+    await tester.pumpWidget(
+      h.wrap(const ScannerScreen(enableCamera: false, mode: ScannerMode.priceCheck)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('manual-code-input')), '8991002101111');
+    await tester.tap(find.byKey(const Key('manual-code-submit')));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+
+    expect(find.byKey(const Key('scanner-price-check-card')), findsOneWidget);
+    expect(find.text('Kopi Kapal Api'), findsOneWidget);
+    expect(find.text('Rp2.000'), findsOneWidget);
+    expect(find.text('Rp18.000'), findsOneWidget);
+    // Does NOT auto-add to cart in priceCheck mode
+    expect(h.cartController.items, isEmpty);
   });
 
   testWidgets('ReceiptScreen renders digital receipt with WITA time, items, payments, and copy button', (tester) async {

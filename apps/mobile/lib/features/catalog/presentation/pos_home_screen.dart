@@ -11,6 +11,7 @@ import '../../checkout/presentation/checkout_controller.dart';
 import '../../checkout/presentation/checkout_screen.dart';
 import '../../device/presentation/device_settings_screen.dart';
 import '../../history/presentation/sales_history_screen.dart';
+import '../../owner_tools/presentation/quick_add_product_screen.dart';
 import '../../printer/presentation/printer_controller.dart';
 import '../../scanner/presentation/scanner_screen.dart';
 import '../../sync/presentation/sync_controller.dart';
@@ -56,9 +57,31 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
     }
   }
 
-  void _openScanner() {
+  void _openPriceScanner() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const ScannerScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => ScannerScreen(
+          mode: ScannerMode.priceCheck,
+          onGoToCart: () => setState(() => _tabIndex = 1),
+        ),
+      ),
+    );
+  }
+
+  void _openCashierScanner() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ScannerScreen(
+          mode: ScannerMode.cashier,
+          onGoToCart: () => setState(() => _tabIndex = 1),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openQuickAddProduct() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const QuickAddProductScreen()),
     );
   }
 
@@ -68,12 +91,13 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
     final conn = context.watch<ConnectivityService>();
     final cart = context.watch<CartController>();
     final checkout = context.watch<CheckoutController>();
+    final isOwner = auth.session?.user.isOwner == true;
 
-    const titles = [
-      'Cahaya Maspul POS',
-      'Keranjang Belanja',
+    final titles = [
+      'Cek Harga · Cahaya Maspul',
+      'Kasir & Keranjang',
       'Riwayat Transaksi',
-      'Perangkat & Akun',
+      isOwner ? 'Kelola Toko & Perangkat' : 'Perangkat & Akun',
     ];
 
     return Scaffold(
@@ -90,9 +114,14 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
         ),
         actions: [
           IconButton(
-            onPressed: _openScanner,
+            onPressed: _openPriceScanner,
+            icon: const Icon(Icons.sell_outlined),
+            tooltip: 'Scan Cek Harga',
+          ),
+          IconButton(
+            onPressed: _openCashierScanner,
             icon: const Icon(Icons.qr_code_scanner),
-            tooltip: 'Scan Barcode / QR',
+            tooltip: 'Scan Kasir',
           ),
         ],
       ),
@@ -156,7 +185,11 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
             child: IndexedStack(
               index: _tabIndex,
               children: [
-                CatalogScreen(onOpenScanner: _openScanner),
+                CatalogScreen(
+                  onOpenPriceScanner: _openPriceScanner,
+                  onOpenCashierScanner: _openCashierScanner,
+                  onOpenQuickAddProduct: isOwner ? _openQuickAddProduct : null,
+                ),
                 const CartScreen(),
                 const SalesHistoryScreen(),
                 const DeviceSettingsScreen(),
@@ -170,9 +203,9 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
         onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
         destinations: [
           const NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront),
-            label: 'Katalog',
+            icon: Icon(Icons.sell_outlined),
+            selectedIcon: Icon(Icons.sell),
+            label: 'Cek Harga',
           ),
           NavigationDestination(
             icon: Badge(
@@ -185,17 +218,17 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
               label: Text('${cart.lineCount}'),
               child: const Icon(Icons.shopping_cart),
             ),
-            label: 'Keranjang',
+            label: 'Kasir',
           ),
           const NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long),
             label: 'Riwayat',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.smartphone_outlined),
-            selectedIcon: Icon(Icons.smartphone),
-            label: 'Perangkat',
+          NavigationDestination(
+            icon: Icon(isOwner ? Icons.store_outlined : Icons.smartphone_outlined),
+            selectedIcon: Icon(isOwner ? Icons.store : Icons.smartphone),
+            label: isOwner ? 'Toko & HP' : 'Perangkat',
           ),
         ],
       ),

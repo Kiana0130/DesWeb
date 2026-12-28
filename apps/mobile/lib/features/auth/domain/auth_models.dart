@@ -19,6 +19,8 @@ class AuthUser {
   final String username;
   final String fullName;
   final String role;
+
+  bool get isOwner => role.toUpperCase() == 'OWNER';
 }
 
 class PosDeviceInfo {
