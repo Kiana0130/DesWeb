@@ -1,0 +1,204 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/network/connectivity_service.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/formatters.dart';
+import '../../auth/presentation/auth_controller.dart';
+import '../../cart/presentation/cart_controller.dart';
+import '../../cart/presentation/cart_screen.dart';
+import '../../checkout/presentation/checkout_controller.dart';
+import '../../checkout/presentation/checkout_screen.dart';
+import '../../device/presentation/device_settings_screen.dart';
+import '../../history/presentation/sales_history_screen.dart';
+import '../../printer/presentation/printer_controller.dart';
+import '../../scanner/presentation/scanner_screen.dart';
+import '../../sync/presentation/sync_controller.dart';
+import 'catalog_screen.dart';
+
+/// Halaman utama POS (Dashboard Kasir + Navigasi Bawah 4 Tab: Katalog, Keranjang, Riwayat, Perangkat).
+class PosHomeScreen extends StatefulWidget {
+  const PosHomeScreen({super.key, this.autoSyncOnMount = true});
+
+  final bool autoSyncOnMount;
+
+  @override
+  State<PosHomeScreen> createState() => _PosHomeScreenState();
+}
+
+class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserver {
+  int _tabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.autoSyncOnMount) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<SyncController>().syncNow();
+        context.read<CheckoutController>().loadPendingCheckout();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<CheckoutController>().loadPendingCheckout();
+      context.read<PrinterController?>()?.initialize();
+    }
+  }
+
+  void _openScanner() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const ScannerScreen()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+    final conn = context.watch<ConnectivityService>();
+    final cart = context.watch<CartController>();
+    final checkout = context.watch<CheckoutController>();
+
+    const titles = [
+      'Cahaya Maspul POS',
+      'Keranjang Belanja',
+      'Riwayat Transaksi',
+      'Perangkat & Akun',
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(titles[_tabIndex]),
+            Text(
+              '${auth.session?.user.fullName ?? 'Kasir'} · ${conn.isOnline ? 'Online' : 'Offline'}',
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            onPressed: _openScanner,
+            icon: const Icon(Icons.qr_code_scanner),
+            tooltip: 'Scan Barcode / QR',
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (conn.isOffline)
+            Container(
+              key: const Key('global-offline-banner'),
+              width: double.infinity,
+              color: AppColors.creamBg,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: const Row(
+                children: [
+                  Icon(Icons.wifi_off, size: 16, color: AppColors.warning),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Offline · Menampilkan cache lokal. Checkout terkunci hingga online.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.warning,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (checkout.hasPendingCheckout)
+            Material(
+              color: AppColors.dangerBg,
+              child: InkWell(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const CheckoutScreen()),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Ada checkout pending (${PosFormatters.rupiah(checkout.pendingCheckout!.totalAmount)}). Ketuk untuk memulihkan.',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.danger,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right, color: AppColors.danger),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _tabIndex,
+              children: [
+                CatalogScreen(onOpenScanner: _openScanner),
+                const CartScreen(),
+                const SalesHistoryScreen(),
+                const DeviceSettingsScreen(),
+              ],
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tabIndex,
+        onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            selectedIcon: Icon(Icons.storefront),
+            label: 'Katalog',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: cart.lineCount > 0,
+              label: Text('${cart.lineCount}'),
+              child: const Icon(Icons.shopping_cart_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: cart.lineCount > 0,
+              label: Text('${cart.lineCount}'),
+              child: const Icon(Icons.shopping_cart),
+            ),
+            label: 'Keranjang',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Riwayat',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.smartphone_outlined),
+            selectedIcon: Icon(Icons.smartphone),
+            label: 'Perangkat',
+          ),
+        ],
+      ),
+    );
+  }
+}
