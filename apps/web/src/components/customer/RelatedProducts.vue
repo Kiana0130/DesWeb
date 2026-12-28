@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { ref, watch } from 'vue'
 
 import ProductGrid from '@/components/customer/ProductGrid.vue'
 import { useProductStore } from '@/stores/products'
@@ -10,53 +10,48 @@ const props = defineProps({
 })
 
 const productStore = useProductStore()
+const relatedProducts = ref([])
+const loading = ref(false)
 
-const relatedProducts = computed(() => {
-  const current = props.product
-  const limit = Math.max(1, props.limit)
-  const pool = productStore.activeProducts.filter((item) => item.id !== current.id)
-
-  const picked = pool.filter((item) => item.categoryId === current.categoryId)
-  const pickedIds = new Set(picked.map((item) => item.id))
-
-  // Lengkapi dengan produk unggulan lain bila kategori tidak punya cukup produk.
-  if (picked.length < limit) {
-    for (const item of pool) {
-      if (picked.length >= limit) break
-      if (!pickedIds.has(item.id) && item.isFeatured) {
-        picked.push(item)
-        pickedIds.add(item.id)
-      }
+watch(
+  () => [props.product?.id, props.product?.categorySlug],
+  async ([productId, categorySlug]) => {
+    if (!productId) {
+      relatedProducts.value = []
+      return
     }
-  }
-
-  // Terakhir, isi sisa slot dengan produk aktif lain (tanpa duplikasi).
-  if (picked.length < limit) {
-    for (const item of pool) {
-      if (picked.length >= limit) break
-      if (!pickedIds.has(item.id)) {
-        picked.push(item)
-        pickedIds.add(item.id)
-      }
-    }
-  }
-
-  return picked.slice(0, limit)
-})
+    loading.value = true
+    relatedProducts.value = await productStore.fetchRelatedProducts(
+      categorySlug,
+      productId,
+      props.limit,
+    )
+    loading.value = false
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
-  <section aria-labelledby="related-heading">
+  <section v-if="loading || relatedProducts.length > 0" aria-labelledby="related-heading">
     <div class="max-w-2xl">
       <h2 id="related-heading" class="text-xl font-extrabold tracking-tight text-ink sm:text-2xl">
         Produk Terkait
       </h2>
       <p class="mt-1.5 text-sm leading-relaxed text-muted sm:text-[15px]">
-        Lengkapi belanja dapur Anda.
+        Lengkapi belanja dapur Anda dari kategori yang sama.
       </p>
     </div>
 
-    <div class="mt-5">
+    <div v-if="loading" class="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div
+        v-for="n in 4"
+        :key="n"
+        class="h-64 animate-pulse rounded-card border border-line bg-white p-3"
+      />
+    </div>
+
+    <div v-else class="mt-5">
       <ProductGrid
         :products="relatedProducts"
         empty-title="Belum ada produk terkait"

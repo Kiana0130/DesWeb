@@ -1,97 +1,100 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { ClipboardList, RotateCcw, Search, X } from '@lucide/vue'
+import { computed, onMounted, ref } from 'vue'
+import { ClipboardList, RefreshCw, RotateCcw, Search, X } from '@lucide/vue'
 
+import BaseButton from '@/components/common/BaseButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import InfoBanner from '@/components/common/InfoBanner.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import OrderDetailModal from '@/components/admin/OrderDetailModal.vue'
 import OrderTable from '@/components/admin/OrderTable.vue'
-import { ORDER_STATUSES } from '@/data/orderStatus'
+import { ORDER_STATUSES, PAYMENT_STATUSES } from '@/data/orderStatus'
 import { DEFAULT_STATUS_FILTER, useOrderStore } from '@/stores/orders'
 
 const orderStore = useOrderStore()
 
 const detailOpen = ref(false)
 const selectedOrderId = ref(null)
-const selectedOrder = computed(() =>
-  selectedOrderId.value ? orderStore.getOrderById(selectedOrderId.value) : null,
-)
+let searchTimer = null
 
 const selectClass =
-  'h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink transition-colors focus:border-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500'
-
-const sortedOrders = computed(() =>
-  [...orderStore.filteredOrders].sort((a, b) => {
-    const timeA = new Date(a.createdAt).getTime()
-    const timeB = new Date(b.createdAt).getTime()
-    const diff = (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA)
-    return diff !== 0 ? diff : String(b.id).localeCompare(String(a.id))
-  }),
-)
-
-const statusSummaries = computed(() =>
-  ORDER_STATUSES.map((status) => ({
-    value: status.value,
-    label: status.label,
-    count: orderStore.orders.filter((order) => order.status === status.value).length,
-  })),
-)
+  'h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink transition-colors focus:border-brand-400'
 
 const hasActiveFilters = computed(
-  () => orderStore.searchQuery.trim() !== '' || orderStore.selectedStatus !== DEFAULT_STATUS_FILTER,
+  () =>
+    orderStore.searchQuery.trim() !== '' ||
+    orderStore.selectedStatus !== DEFAULT_STATUS_FILTER ||
+    orderStore.selectedPaymentStatus !== DEFAULT_STATUS_FILTER,
 )
 
-function onSearchInput(event) {
-  orderStore.setSearchQuery(event.target.value)
+function loadOrders(page = 1) {
+  orderStore.fetchOrders({ page, limit: 20 })
+}
+
+function onSearchInput() {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    loadOrders(1)
+  }, 250)
 }
 
 function clearSearch() {
-  orderStore.setSearchQuery('')
-}
-
-function onStatusChange(event) {
-  orderStore.setStatusFilter(event.target.value)
+  orderStore.searchQuery = ''
+  loadOrders(1)
 }
 
 function resetFilters() {
   orderStore.resetFilters()
+  loadOrders(1)
 }
 
 function openOrder(order) {
   selectedOrderId.value = order.id
   detailOpen.value = true
 }
+
+onMounted(() => {
+  loadOrders(1)
+})
 </script>
 
 <template>
   <div class="space-y-6">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Kelola Pesanan</h1>
+        <h1 class="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Pesanan Website</h1>
         <p class="mt-1 text-sm leading-relaxed text-muted">
-          Periksa pesanan pelanggan dan perbarui status pemrosesan.
+          Kelola status pesanan, reservasi stok, pembayaran bertahap, konfirmasi, dan refund.
         </p>
       </div>
 
-      <span
-        class="rounded-pill bg-mint-100 px-3 py-1.5 text-xs font-bold text-forest-700 sm:text-sm"
-        data-testid="orders-total-pill"
-      >
-        {{ orderStore.totalOrders }} pesanan
-      </span>
+      <div class="flex items-center gap-2">
+        <span
+          class="rounded-pill bg-mint-100 px-3 py-1.5 text-xs font-bold text-forest-700 sm:text-sm"
+          data-testid="orders-total-pill"
+        >
+          {{ orderStore.pagination.totalItems }} pesanan
+        </span>
+        <BaseButton
+          variant="outline"
+          size="sm"
+          :loading="orderStore.loading"
+          @click="loadOrders(orderStore.pagination.page)"
+        >
+          <template #icon-left>
+            <RefreshCw class="h-3.5 w-3.5" />
+          </template>
+          Muat Ulang
+        </BaseButton>
+      </div>
     </header>
 
-    <section aria-label="Ringkasan jumlah pesanan per status">
-      <ul class="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted sm:text-sm">
-        <li
-          v-for="summary in statusSummaries"
-          :key="summary.value"
-          class="inline-flex items-baseline gap-1.5"
-        >
-          <span>{{ summary.label }}</span>
-          <span class="font-extrabold text-ink tabular-nums">{{ summary.count }}</span>
-        </li>
-      </ul>
-    </section>
+    <InfoBanner
+      v-if="orderStore.error"
+      variant="error"
+      title="Gagal memuat pesanan"
+      :description="orderStore.error"
+    />
 
     <section
       class="rounded-card border border-line bg-white p-4 shadow-card sm:p-5"
@@ -108,17 +111,17 @@ function openOrder(order) {
             />
             <input
               id="admin-order-search"
+              v-model="orderStore.searchQuery"
               type="text"
               autocomplete="off"
-              :value="orderStore.searchQuery"
-              placeholder="Cari ID, nama, atau telepon..."
-              class="h-11 w-full rounded-xl border border-line bg-white pr-12 pl-10 text-sm text-ink transition-colors placeholder:text-muted/80 focus:border-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+              placeholder="Cari nomor pesanan, nama, atau telepon..."
+              class="h-11 w-full rounded-xl border border-line bg-white pr-12 pl-10 text-sm text-ink placeholder:text-muted/80 focus:border-brand-400"
               @input="onSearchInput"
             />
             <button
               v-if="orderStore.searchQuery"
               type="button"
-              class="absolute top-1/2 right-1 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mint-50 hover:text-forest-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+              class="absolute top-1/2 right-1 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:bg-mint-50 hover:text-forest-700"
               aria-label="Hapus pencarian"
               @click="clearSearch"
             >
@@ -128,65 +131,84 @@ function openOrder(order) {
         </div>
 
         <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <div class="sm:min-w-44">
-            <label for="admin-order-status" class="sr-only">Filter status pesanan</label>
-            <select
-              id="admin-order-status"
-              :value="orderStore.selectedStatus"
-              :class="selectClass"
-              @change="onStatusChange"
-            >
-              <option value="all">Semua Status</option>
-              <option v-for="status in ORDER_STATUSES" :key="status.value" :value="status.value">
-                {{ status.label }}
-              </option>
-            </select>
-          </div>
+          <select
+            v-model="orderStore.selectedStatus"
+            :class="[selectClass, 'sm:w-44']"
+            @change="loadOrders(1)"
+          >
+            <option value="all">Semua Status Pesanan</option>
+            <option v-for="status in ORDER_STATUSES" :key="status.value" :value="status.value">
+              {{ status.label }}
+            </option>
+          </select>
+
+          <select
+            v-model="orderStore.selectedPaymentStatus"
+            :class="[selectClass, 'sm:w-44']"
+            @change="loadOrders(1)"
+          >
+            <option value="all">Semua Status Bayar</option>
+            <option v-for="ps in PAYMENT_STATUSES" :key="ps.value" :value="ps.value">
+              {{ ps.label }}
+            </option>
+          </select>
 
           <button
             v-if="hasActiveFilters"
             type="button"
-            class="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-forest-700 transition-colors hover:bg-mint-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-            data-testid="reset-order-filters"
+            class="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-forest-700 hover:bg-mint-100"
             @click="resetFilters"
           >
             <RotateCcw class="h-4 w-4" :stroke-width="1.9" aria-hidden="true" />
-            Reset filter
+            Reset
           </button>
         </div>
       </div>
-
-      <p class="mt-3 text-xs text-muted" data-testid="order-count">
-        Menampilkan {{ sortedOrders.length }} dari {{ orderStore.totalOrders }} pesanan
-      </p>
     </section>
 
     <section aria-label="Daftar pesanan">
-      <OrderTable v-if="sortedOrders.length > 0" :orders="sortedOrders" @view="openOrder" />
+      <div v-if="orderStore.loading && orderStore.orders.length === 0" class="space-y-3">
+        <div
+          v-for="n in 4"
+          :key="n"
+          class="h-20 animate-pulse rounded-card border border-line bg-white"
+        />
+      </div>
+
+      <OrderTable
+        v-else-if="orderStore.orders.length > 0"
+        :orders="orderStore.orders"
+        @view="openOrder"
+      />
 
       <EmptyState
         v-else
-        :title="hasActiveFilters ? 'Pesanan tidak ditemukan' : 'Belum ada pesanan'"
+        :title="hasActiveFilters ? 'Pesanan tidak ditemukan' : 'Belum ada pesanan website'"
         :description="
           hasActiveFilters
-            ? 'Coba kata kunci lain atau ubah filter status pesanan.'
-            : 'Pesanan pelanggan yang dibuat dari halaman pemesanan akan tampil di sini.'
+            ? 'Coba kata kunci lain atau ubah filter status pesanan dan pembayaran.'
+            : 'Pesanan pelanggan dari website akan tampil di sini.'
         "
         :icon="ClipboardList"
       >
-        <template #action>
-          <button
-            v-if="hasActiveFilters"
-            type="button"
-            class="inline-flex h-11 items-center justify-center rounded-xl border border-line bg-white px-5 text-sm font-semibold text-ink-soft transition-colors hover:border-brand-200 hover:bg-mint-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-            @click="resetFilters"
-          >
-            Reset filter
-          </button>
+        <template v-if="hasActiveFilters" #action>
+          <BaseButton variant="outline" @click="resetFilters">Reset filter</BaseButton>
         </template>
       </EmptyState>
     </section>
 
-    <OrderDetailModal v-model="detailOpen" :order="selectedOrder" />
+    <PaginationBar
+      :page="orderStore.pagination.page"
+      :total-pages="orderStore.pagination.totalPages"
+      :total-items="orderStore.pagination.totalItems"
+      :loading="orderStore.loading"
+      @change="loadOrders"
+    />
+
+    <OrderDetailModal
+      v-model="detailOpen"
+      :order-id="selectedOrderId"
+      @updated="loadOrders(orderStore.pagination.page)"
+    />
   </div>
 </template>

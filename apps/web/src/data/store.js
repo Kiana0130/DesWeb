@@ -1,27 +1,26 @@
 /**
- * Profil toko — satu sumber informasi identitas Cahaya Maspul.
+ * Identitas visual dasar Cahaya Maspul (fallback non-operasional).
  *
- * Informasi operasional yang belum ditetapkan secara resmi sengaja dibiarkan
- * `null` agar tidak menampilkan data rekaan. Isi nilai di sini ketika data
- * resmi sudah tersedia; seluruh halaman membaca konfigurasi ini.
+ * Seluruh informasi operasional resmi (alamat, telepon, WhatsApp, jam buka,
+ * tautan peta, dan zona waktu) HARUS bersumber dari backend API:
+ *   GET /api/v1/public/store-profile
+ * melalui `useStoreProfileStore()`.
+ *
+ * Jangan menaruh nomor WhatsApp, alamat, atau jadwal rekaan di file ini.
  */
-export const STORE_PROFILE = Object.freeze({
+export const STORE_BRAND_FALLBACK = Object.freeze({
+  storeName: 'Cahaya Maspul',
   name: 'Cahaya Maspul',
   type: 'Toko Sembako',
   tagline: 'Belanja kebutuhan harian lebih mudah',
-
-  address: 'Kaliorang',
-  phone: '081234567890',
-  whatsapp: '081234567890',
-  openingHours: '07.00 - 21.00',
-
-  mapUrl: 'https://maps.app.goo.gl/MmNnB977vERb2YCN8',
-  mapEmbedUrl:
-    'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d396.87155014257445!2d117.83493711202526!3d0.8962843227331695!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x320b9d6edbbcc93d%3A0x115ade8cd82888db!2sAriel%20cell!5e0!3m2!1sid!2sid!4v1797408979246!5m2!1sid!2sid',
-
-  isDemoData: true,
-  dataNotice:
-    'Profil toko masih berupa data demonstrasi. Informasi operasional resmi belum dikonfigurasi.',
+  address: null,
+  phone: null,
+  whatsapp: null,
+  openingHours: null,
+  mapUrl: null,
+  mapEmbedUrl: null,
+  timezone: 'Asia/Makassar',
 })
 
-export const DEMO_DATA_NOTICE = STORE_PROFILE.dataNotice
+/** Alias kompatibilitas untuk judul halaman & identitas visual dasar. */
+export const STORE_PROFILE = STORE_BRAND_FALLBACK

@@ -2,14 +2,15 @@
 import { computed } from 'vue'
 import { ChevronDown, RotateCcw, Search, X } from '@lucide/vue'
 
-import { CATEGORIES } from '@/data/categories'
 import { DEFAULT_CATEGORY_FILTER, DEFAULT_SORT, SORT_OPTIONS } from '@/stores/products'
 
 const props = defineProps({
+  categories: { type: Array, default: () => [] },
   searchQuery: { type: String, default: '' },
   selectedCategory: { type: String, default: DEFAULT_CATEGORY_FILTER },
   sortBy: { type: String, default: DEFAULT_SORT },
   resultCount: { type: Number, default: 0 },
+  loading: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
@@ -20,8 +21,8 @@ const emit = defineEmits([
 ])
 
 const categoryOptions = computed(() => [
-  { id: DEFAULT_CATEGORY_FILTER, name: 'Semua' },
-  ...CATEGORIES.map((category) => ({ id: category.id, name: category.name })),
+  { slug: DEFAULT_CATEGORY_FILTER, name: 'Semua' },
+  ...props.categories.map((category) => ({ slug: category.slug, name: category.name })),
 ])
 
 const hasActiveFilters = computed(
@@ -39,8 +40,8 @@ function clearSearch() {
   emit('update:searchQuery', '')
 }
 
-function selectCategory(categoryId) {
-  emit('update:selectedCategory', categoryId)
+function selectCategory(slug) {
+  emit('update:selectedCategory', slug)
 }
 
 function onSortChange(event) {
@@ -59,7 +60,7 @@ function onSortChange(event) {
           Katalog Produk
         </h1>
         <p class="mt-2 text-sm leading-relaxed text-muted sm:text-base">
-          Dari belanja harian sampai stok bulanan, ada di sini.
+          Dari belanja harian sampai stok bulanan, pilih satuan sesuai kebutuhan Anda.
         </p>
       </div>
 
@@ -102,16 +103,16 @@ function onSortChange(event) {
       >
         <button
           v-for="option in categoryOptions"
-          :key="option.id"
+          :key="option.slug"
           type="button"
           class="h-9 shrink-0 rounded-pill px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
           :class="
-            selectedCategory === option.id
+            selectedCategory === option.slug
               ? 'bg-forest-700 text-white'
               : 'border border-line bg-white text-ink-soft hover:border-brand-200 hover:bg-mint-50 hover:text-forest-700'
           "
-          :aria-pressed="selectedCategory === option.id"
-          @click="selectCategory(option.id)"
+          :aria-pressed="selectedCategory === option.slug"
+          @click="selectCategory(option.slug)"
         >
           {{ option.name }}
         </button>
@@ -119,7 +120,10 @@ function onSortChange(event) {
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-muted" aria-live="polite">
-          Menampilkan <span class="font-semibold text-ink-soft">{{ resultCount }}</span> produk
+          <template v-if="loading">Memuat produk...</template>
+          <template v-else>
+            Menampilkan <span class="font-semibold text-ink-soft">{{ resultCount }}</span> produk
+          </template>
         </p>
 
         <div class="flex items-center gap-2">

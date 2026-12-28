@@ -1,9 +1,16 @@
 <script setup>
 import { computed } from 'vue'
-import { getOrderStatusLabel } from '@/data/orderStatus'
+import { getOrderStatusLabel, getPaymentStatusLabel } from '@/data/orderStatus'
 
 const props = defineProps({
   status: { type: String, default: '' },
+  kind: {
+    type: String,
+    default: 'order',
+    validator: (value) => ['order', 'payment', 'generic'].includes(value),
+  },
+  label: { type: String, default: '' },
+  tone: { type: String, default: '' },
   size: {
     type: String,
     default: 'sm',
@@ -12,7 +19,7 @@ const props = defineProps({
   withDot: { type: Boolean, default: true },
 })
 
-const STATUS_STYLES = {
+const ORDER_STYLES = {
   baru: { badge: 'bg-cream-100 text-amber-800 ring-cream-300', dot: 'bg-amber-500' },
   diproses: { badge: 'bg-sky-50 text-sky-700 ring-sky-200', dot: 'bg-sky-500' },
   siap_diambil: { badge: 'bg-mint-100 text-forest-700 ring-mint-300', dot: 'bg-brand-500' },
@@ -20,13 +27,36 @@ const STATUS_STYLES = {
   dibatalkan: { badge: 'bg-rose-50 text-rose-700 ring-rose-200', dot: 'bg-rose-500' },
 }
 
-const UNKNOWN_STYLE = { badge: 'bg-surface text-muted ring-line', dot: 'bg-muted' }
+const PAYMENT_STYLES = {
+  unpaid: { badge: 'bg-surface text-muted ring-line', dot: 'bg-muted' },
+  partially_paid: { badge: 'bg-cream-100 text-amber-800 ring-cream-300', dot: 'bg-amber-500' },
+  paid: { badge: 'bg-brand-50 text-brand-800 ring-brand-200', dot: 'bg-brand-600' },
+  partially_refunded: { badge: 'bg-sky-50 text-sky-700 ring-sky-200', dot: 'bg-sky-500' },
+  refunded: { badge: 'bg-rose-50 text-rose-700 ring-rose-200', dot: 'bg-rose-500' },
+}
 
-const known = computed(() => Object.prototype.hasOwnProperty.call(STATUS_STYLES, props.status))
-const style = computed(() => (known.value ? STATUS_STYLES[props.status] : UNKNOWN_STYLE))
-const label = computed(() =>
-  known.value ? getOrderStatusLabel(props.status) : 'Status tidak dikenal',
-)
+const TONE_STYLES = {
+  success: { badge: 'bg-brand-50 text-brand-800 ring-brand-200', dot: 'bg-brand-600' },
+  info: { badge: 'bg-sky-50 text-sky-700 ring-sky-200', dot: 'bg-sky-500' },
+  warning: { badge: 'bg-cream-100 text-amber-800 ring-cream-300', dot: 'bg-amber-500' },
+  danger: { badge: 'bg-rose-50 text-rose-700 ring-rose-200', dot: 'bg-rose-500' },
+  mint: { badge: 'bg-mint-100 text-forest-700 ring-mint-300', dot: 'bg-brand-500' },
+  neutral: { badge: 'bg-surface text-muted ring-line', dot: 'bg-muted' },
+}
+
+const style = computed(() => {
+  if (props.tone && TONE_STYLES[props.tone]) return TONE_STYLES[props.tone]
+  if (props.kind === 'payment') return PAYMENT_STYLES[props.status] ?? TONE_STYLES.neutral
+  if (props.kind === 'order') return ORDER_STYLES[props.status] ?? TONE_STYLES.neutral
+  return TONE_STYLES.neutral
+})
+
+const displayLabel = computed(() => {
+  if (props.label) return props.label
+  if (props.kind === 'payment') return getPaymentStatusLabel(props.status)
+  if (props.kind === 'order') return getOrderStatusLabel(props.status)
+  return props.status || '—'
+})
 
 const sizeClasses = {
   sm: 'px-2.5 py-1 text-xs',
@@ -45,6 +75,6 @@ const sizeClasses = {
       :class="style.dot"
       aria-hidden="true"
     />
-    {{ label }}
+    {{ displayLabel }}
   </span>
 </template>

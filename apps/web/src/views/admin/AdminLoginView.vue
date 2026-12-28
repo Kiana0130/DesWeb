@@ -1,24 +1,29 @@
 <script setup>
-import { reactive, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
-import { KeyRound, LogIn } from '@lucide/vue'
+import { computed, reactive, ref } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { LogIn, ShieldCheck } from '@lucide/vue'
 
 import AppLogo from '@/components/common/AppLogo.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import FormField from '@/components/common/FormField.vue'
 import ToastHost from '@/components/common/ToastHost.vue'
 import { useToast } from '@/composables/useToast'
-import { STORE_PROFILE } from '@/data/store'
-import { DEMO_ADMIN, useAuthStore } from '@/stores/auth'
+import { useAuthStore } from '@/stores/auth'
+import { useStoreProfileStore } from '@/stores/storeProfile'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const storeProfileStore = useStoreProfileStore()
 const toast = useToast()
 
 const form = reactive({ username: '', password: '' })
 const errors = reactive({ username: '', password: '' })
 const authError = ref('')
 const loading = ref(false)
+
+const sessionExpiredNotice = computed(() => route.query.expired === '1')
+const displayError = computed(() => authError.value || authStore.forbiddenNotice)
 
 const inputClass =
   'h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink transition-colors placeholder:text-muted/80 focus:border-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:bg-surface disabled:text-muted'
@@ -29,18 +34,6 @@ function validate() {
   return !errors.username && !errors.password
 }
 
-function fillDemo() {
-  form.username = DEMO_ADMIN.username
-  form.password = DEMO_ADMIN.password
-  errors.username = ''
-  errors.password = ''
-  authError.value = ''
-}
-
-function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 async function handleSubmit() {
   if (loading.value) return
 
@@ -48,9 +41,7 @@ async function handleSubmit() {
   if (!validate()) return
 
   loading.value = true
-  await wait(250)
-
-  const result = authStore.login(form.username, form.password)
+  const result = await authStore.login(form.username, form.password)
   loading.value = false
 
   if (!result.success) {
@@ -59,8 +50,14 @@ async function handleSubmit() {
     return
   }
 
+  form.password = ''
   toast.success('Berhasil masuk', `Selamat datang, ${result.adminUser.name}.`)
-  router.push('/admin/dashboard')
+
+  const redirectTarget =
+    typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/admin')
+      ? route.query.redirect
+      : '/admin/dashboard'
+  router.replace(redirectTarget)
 }
 </script>
 
@@ -83,7 +80,7 @@ async function handleSubmit() {
       <div class="relative flex flex-col gap-3">
         <AppLogo to="/" size="md" variant="light" :show-tagline="true" />
         <span class="text-[11px] font-semibold tracking-[0.16em] text-mint-200 uppercase">
-          Admin Panel
+          Panel Admin Owner
         </span>
       </div>
 
@@ -92,13 +89,14 @@ async function handleSubmit() {
           Kelola toko lebih praktis dan teratur.
         </p>
         <p class="mt-4 text-sm leading-relaxed text-mint-100 sm:text-base">
-          Masuk untuk mengelola katalog produk, memantau pesanan, dan melihat ringkasan aktivitas
-          toko.
+          Masuk dengan akun Owner untuk mengelola katalog multi-satuan, stok, pembelian, pesanan
+          website, pembayaran, kasir, dan perangkat POS.
         </p>
       </div>
 
-      <p class="relative text-xs text-mint-200">
-        Demo frontend · Autentikasi menggunakan data dummy.
+      <p class="relative flex items-center gap-2 text-xs text-mint-200">
+        <ShieldCheck class="h-4 w-4 shrink-0" :stroke-width="1.8" aria-hidden="true" />
+        Autentikasi terhubung ke server · Khusus akun Owner.
       </p>
     </aside>
 
@@ -113,13 +111,23 @@ async function handleSubmit() {
           class="w-full max-w-md rounded-panel border border-line bg-white p-6 shadow-card sm:p-8"
         >
           <p class="text-[11px] font-bold tracking-[0.16em] text-forest-700 uppercase sm:text-xs">
-            Selamat datang kembali
+            Panel Operasional
           </p>
           <h1 class="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
-            Login Admin
+            Login Admin Owner
           </h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            Silakan masuk menggunakan akun admin {{ STORE_PROFILE.name }}.
+            Masuk menggunakan akun Owner {{ storeProfileStore.storeName }}. Akun kasir menggunakan
+            aplikasi POS Android.
+          </p>
+
+          <p
+            v-if="sessionExpiredNotice && !displayError"
+            class="mt-4 rounded-xl bg-cream-100 px-3 py-2.5 text-xs font-medium text-amber-800"
+            role="status"
+            data-testid="session-expired-notice"
+          >
+            Sesi login Anda telah berakhir. Silakan masuk kembali.
           </p>
 
           <form class="mt-6 flex flex-col gap-4" novalidate @submit.prevent="handleSubmit">
@@ -134,7 +142,7 @@ async function handleSubmit() {
                   :disabled="loading"
                   :aria-describedby="describedBy"
                   :aria-invalid="invalid ? 'true' : undefined"
-                  placeholder="Masukkan username"
+                  placeholder="Masukkan username Owner"
                   :class="inputClass"
                 />
               </template>
@@ -158,12 +166,12 @@ async function handleSubmit() {
             </FormField>
 
             <p
-              v-if="authError"
+              v-if="displayError"
               class="rounded-xl bg-rose-50 px-3 py-2.5 text-sm font-medium text-rose-700"
               role="alert"
               data-testid="login-error"
             >
-              {{ authError }}
+              {{ displayError }}
             </p>
 
             <BaseButton
@@ -180,31 +188,9 @@ async function handleSubmit() {
             </BaseButton>
           </form>
 
-          <div
-            class="mt-5 rounded-xl border border-mint-200 bg-mint-50 px-3.5 py-3 text-xs text-forest-700"
-            data-testid="demo-credentials"
-          >
-            <p class="flex items-center gap-1.5 font-bold">
-              <KeyRound class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
-              Kredensial demo
-            </p>
-            <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-              <dt class="text-forest-600/80">Username</dt>
-              <dd class="font-mono font-semibold">{{ DEMO_ADMIN.username }}</dd>
-              <dt class="text-forest-600/80">Password</dt>
-              <dd class="font-mono font-semibold">{{ DEMO_ADMIN.password }}</dd>
-            </dl>
-            <button
-              type="button"
-              class="mt-1 inline-flex min-h-11 items-center rounded-lg text-xs font-bold text-forest-700 underline underline-offset-2 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-              @click="fillDemo"
-            >
-              Isi otomatis kredensial demo
-            </button>
-          </div>
-
           <p class="mt-5 text-center text-xs leading-relaxed text-muted">
-            Demo frontend · Autentikasi menggunakan data dummy, bukan sistem keamanan production.
+            Akses dilindungi autentikasi server. Pendaftaran akun Owner baru tidak tersedia secara
+            publik.
           </p>
         </div>
       </div>

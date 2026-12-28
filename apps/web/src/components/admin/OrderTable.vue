@@ -4,7 +4,8 @@ import { ArrowRight, ChevronRight } from '@lucide/vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { formatRupiah } from '@/composables/useFormatRupiah'
-import { formatOrderDateTime } from '@/utils/date'
+import { getReservationInfo } from '@/data/orderStatus'
+import { formatDateTimeWita } from '@/utils/date'
 
 const props = defineProps({
   orders: { type: Array, default: () => [] },
@@ -14,13 +15,9 @@ const props = defineProps({
 const emit = defineEmits(['view'])
 
 const FULL_GRID =
-  'lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto]'
+  'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.85fr)_minmax(0,1.3fr)_auto]'
 const COMPACT_GRID =
-  'lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto]'
-
-function itemCount(order) {
-  return (order.items ?? []).reduce((sum, item) => sum + (Number(item.qty) || 0), 0)
-}
+  'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_auto]'
 </script>
 
 <template>
@@ -31,11 +28,11 @@ function itemCount(order) {
       :class="FULL_GRID"
       aria-hidden="true"
     >
-      <span>ID Pesanan</span>
+      <span>No. Pesanan</span>
       <span>Pelanggan</span>
-      <span>Tanggal</span>
+      <span>Waktu (WITA)</span>
       <span>Total</span>
-      <span>Status</span>
+      <span>Status Pesanan & Bayar</span>
       <span class="text-right">Aksi</span>
     </div>
     <div
@@ -44,7 +41,7 @@ function itemCount(order) {
       :class="COMPACT_GRID"
       aria-hidden="true"
     >
-      <span>ID Pesanan</span>
+      <span>No. Pesanan</span>
       <span>Pelanggan</span>
       <span>Total</span>
       <span>Status</span>
@@ -63,8 +60,13 @@ function itemCount(order) {
           :class="props.compact ? COMPACT_GRID : FULL_GRID"
         >
           <div class="min-w-0">
-            <p class="text-[11px] tracking-wide text-muted uppercase lg:hidden">ID Pesanan</p>
-            <p class="truncate text-sm font-extrabold text-ink">{{ order.id }}</p>
+            <p class="text-[11px] tracking-wide text-muted uppercase lg:hidden">No. Pesanan</p>
+            <p class="truncate font-mono text-sm font-extrabold text-ink">
+              {{ order.orderNumber }}
+            </p>
+            <p class="mt-0.5 text-[11px] text-muted">
+              {{ getReservationInfo(order).label }}
+            </p>
           </div>
 
           <div class="min-w-0">
@@ -77,27 +79,23 @@ function itemCount(order) {
 
           <template v-if="!props.compact">
             <div class="min-w-0">
-              <p class="text-[11px] tracking-wide text-muted uppercase lg:hidden">Tanggal</p>
-              <p class="truncate text-sm text-ink-soft">
-                {{ formatOrderDateTime(order.createdAt) }}
+              <p class="text-[11px] tracking-wide text-muted uppercase lg:hidden">Waktu</p>
+              <p class="truncate text-xs text-ink-soft">
+                {{ formatDateTimeWita(order.createdAt) }}
               </p>
-              <p class="text-xs text-muted">{{ itemCount(order) }} item</p>
             </div>
           </template>
 
           <div class="min-w-0">
             <p class="text-[11px] tracking-wide text-muted uppercase lg:hidden">Total</p>
             <p class="truncate text-sm font-bold text-ink tabular-nums">
-              {{ formatRupiah(order.total) }}
-            </p>
-            <p v-if="props.compact" class="text-xs leading-snug text-muted">
-              {{ itemCount(order) }} item
+              {{ formatRupiah(order.totalAmount) }}
             </p>
           </div>
 
-          <div>
-            <p class="text-[11px] tracking-wide text-muted uppercase lg:hidden">Status</p>
-            <StatusBadge :status="order.status" />
+          <div class="col-span-2 flex flex-wrap gap-1.5 lg:col-span-1">
+            <StatusBadge :status="order.orderStatus" kind="order" />
+            <StatusBadge :status="order.paymentStatus" kind="payment" />
           </div>
 
           <div
@@ -109,7 +107,7 @@ function itemCount(order) {
               :data-testid="`order-detail-${order.id}`"
               @click="emit('view', order)"
             >
-              {{ props.compact ? 'Detail' : 'Lihat Detail' }}
+              {{ props.compact ? 'Detail' : 'Kelola' }}
               <template v-if="props.compact" #icon-right>
                 <ArrowRight class="h-4 w-4" :stroke-width="2" aria-hidden="true" />
               </template>

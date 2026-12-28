@@ -1,29 +1,35 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { LogOut, Menu } from '@lucide/vue'
 
 import BaseButton from '@/components/common/BaseButton.vue'
 import { useToast } from '@/composables/useToast'
-import { STORE_PROFILE } from '@/data/store'
 import { useAuthStore } from '@/stores/auth'
+import { useStoreProfileStore } from '@/stores/storeProfile'
 
 const emit = defineEmits(['open-menu'])
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const storeProfileStore = useStoreProfileStore()
 const toast = useToast()
 
+const loggingOut = ref(false)
+
 const pageTitle = computed(() => route.meta?.title || 'Admin')
+const adminName = computed(() => authStore.adminUser?.name || 'Owner')
+const adminRole = computed(() => authStore.adminUser?.role || 'OWNER')
+const adminInitial = computed(() => adminName.value.trim().charAt(0).toUpperCase() || 'O')
 
-const adminName = computed(() => authStore.adminUser?.name || 'Admin Toko')
-const adminInitial = computed(() => adminName.value.trim().charAt(0).toUpperCase() || 'A')
-
-function handleLogout() {
-  authStore.logout()
+async function handleLogout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  await authStore.logout()
+  loggingOut.value = false
   toast.success('Berhasil keluar', 'Sesi admin telah diakhiri.')
-  router.push('/admin/login')
+  router.replace('/admin/login')
 }
 </script>
 
@@ -43,7 +49,7 @@ function handleLogout() {
 
         <nav class="min-w-0" aria-label="Breadcrumb">
           <ol class="flex items-center gap-2 text-xs text-muted sm:text-sm" role="list">
-            <li class="hidden sm:block">{{ STORE_PROFILE.name }}</li>
+            <li class="hidden sm:block">{{ storeProfileStore.storeName }}</li>
             <li class="hidden sm:block" aria-hidden="true">/</li>
             <li class="hidden sm:block">Admin</li>
             <li class="hidden sm:block" aria-hidden="true">/</li>
@@ -65,12 +71,18 @@ function handleLogout() {
           <div class="leading-tight">
             <p class="text-sm font-bold text-ink">{{ adminName }}</p>
             <p class="text-[11px] font-semibold tracking-wide text-muted uppercase">
-              Administrator
+              {{ adminRole }}
             </p>
           </div>
         </div>
 
-        <BaseButton variant="outline" size="md" @click="handleLogout">
+        <BaseButton
+          variant="outline"
+          size="md"
+          :loading="loggingOut"
+          data-testid="admin-logout"
+          @click="handleLogout"
+        >
           <template #icon-left>
             <LogOut class="h-4 w-4" :stroke-width="1.9" aria-hidden="true" />
           </template>

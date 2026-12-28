@@ -6,12 +6,15 @@ import { AlertTriangle, ArrowLeft, ArrowRight } from '@lucide/vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import { formatRupiah } from '@/composables/useFormatRupiah'
 import { useCartStore } from '@/stores/cart'
+import { formatQty } from '@/utils/decimal'
 
 const cartStore = useCartStore()
 
 const hasUnavailable = computed(() => cartStore.unavailableLines.length > 0)
 const unavailableCount = computed(() => cartStore.unavailableLines.length)
-const canCheckout = computed(() => !cartStore.isEmpty && !hasUnavailable.value)
+const canCheckout = computed(
+  () => !cartStore.isEmpty && !hasUnavailable.value && !cartStore.syncing && !cartStore.syncError,
+)
 </script>
 
 <template>
@@ -20,7 +23,7 @@ const canCheckout = computed(() => !cartStore.isEmpty && !hasUnavailable.value)
 
     <dl class="mt-4 space-y-3 text-sm">
       <div class="flex items-center justify-between gap-3">
-        <dt class="text-muted">Subtotal ({{ cartStore.totalQty }} barang)</dt>
+        <dt class="text-muted">Subtotal ({{ formatQty(cartStore.totalQty) }} item)</dt>
         <dd class="font-bold text-ink tabular-nums">{{ formatRupiah(cartStore.subtotal) }}</dd>
       </div>
       <div class="flex items-center justify-between gap-3">
@@ -30,7 +33,7 @@ const canCheckout = computed(() => !cartStore.isEmpty && !hasUnavailable.value)
     </dl>
 
     <div class="mt-4 flex items-end justify-between gap-3 border-t border-line pt-4">
-      <span class="text-sm font-semibold text-ink-soft">Total</span>
+      <span class="text-sm font-semibold text-ink-soft">Estimasi Total</span>
       <span class="text-xl font-extrabold text-ink tabular-nums">
         {{ formatRupiah(cartStore.subtotal) }}
       </span>
@@ -45,8 +48,7 @@ const canCheckout = computed(() => !cartStore.isEmpty && !hasUnavailable.value)
       <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" :stroke-width="2" aria-hidden="true" />
       <p>
         Ada <strong>{{ unavailableCount }}</strong> item yang tidak tersedia atau melebihi stok.
-        Subtotal di atas belum mencerminkan item tersebut. Sesuaikan atau hapus itemnya agar pesanan
-        bisa dilanjutkan.
+        Sesuaikan atau hapus item tersebut agar pesanan bisa dilanjutkan.
       </p>
     </div>
 
@@ -65,7 +67,7 @@ const canCheckout = computed(() => !cartStore.isEmpty && !hasUnavailable.value)
       </BaseButton>
 
       <BaseButton v-else size="lg" block disabled data-testid="to-checkout-disabled">
-        Lanjut ke Pemesanan
+        {{ cartStore.syncing ? 'Memvalidasi stok...' : 'Lanjut ke Pemesanan' }}
       </BaseButton>
 
       <RouterLink
@@ -78,8 +80,8 @@ const canCheckout = computed(() => !cartStore.isEmpty && !hasUnavailable.value)
     </div>
 
     <p class="mt-4 text-xs leading-relaxed text-muted">
-      Stok dan harga mengikuti data produk terbaru. Stok baru dikurangi secara manual oleh admin
-      toko setelah pesanan diproses.
+      Keranjang ini adalah draft sementara. Harga akhir dan ketersediaan stok divalidasi langsung
+      oleh server saat pesanan dikirim.
     </p>
   </div>
 </template>

@@ -1,18 +1,24 @@
 /**
  * Helper LocalStorage dengan prefix `cahayamaspul:`.
  *
- * Semua fungsi aman dipanggil saat LocalStorage tidak tersedia (SSR, mode
- * privat, atau penyimpanan penuh): pembacaan mengembalikan fallback dan
- * penulisan mengembalikan `false` tanpa melempar error.
+ * CATATAN ARSITEKTUR FASE 3:
+ * - LocalStorage TIDAK lagi digunakan untuk data operasional (produk, pesanan,
+ *   stok, maupun sesi admin). Seluruh data operasional bersumber dari backend API.
+ * - Hanya `cartDraft` yang disimpan sementara sebagai draft pilihan pelanggan
+ *   (bukan sumber kebenaran stok/harga/transaksi; selalu divalidasi ulang ke API).
  */
 export const STORAGE_PREFIX = 'cahayamaspul:'
 
 export const STORAGE_KEYS = Object.freeze({
-  products: `${STORAGE_PREFIX}products`,
-  cart: `${STORAGE_PREFIX}cart`,
-  orders: `${STORAGE_PREFIX}orders`,
-  adminSession: `${STORAGE_PREFIX}admin-session`,
+  cartDraft: `${STORAGE_PREFIX}cart-draft`,
 })
+
+const LEGACY_OPERATIONAL_KEYS = Object.freeze([
+  `${STORAGE_PREFIX}products`,
+  `${STORAGE_PREFIX}orders`,
+  `${STORAGE_PREFIX}admin-session`,
+  `${STORAGE_PREFIX}cart`,
+])
 
 function getStorage() {
   try {
@@ -61,5 +67,15 @@ export function removeStorage(key) {
     return true
   } catch {
     return false
+  }
+}
+
+/**
+ * Membersihkan key LocalStorage demo/operasional lama dari versi pra-Fase 3
+ * tanpa menyentuh preferensi UI non-sensitif atau draft keranjang baru.
+ */
+export function clearLegacyOperationalStorage() {
+  for (const key of LEGACY_OPERATIONAL_KEYS) {
+    removeStorage(key)
   }
 }

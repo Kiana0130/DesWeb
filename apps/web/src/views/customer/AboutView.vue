@@ -1,11 +1,19 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ArrowRight, BadgeCheck, Handshake, MapPin, Scale } from '@lucide/vue'
 
 import InfoBanner from '@/components/common/InfoBanner.vue'
 import ProductImage from '@/components/common/ProductImage.vue'
-import { STORE_PROFILE } from '@/data/store'
+import { useStoreProfileStore } from '@/stores/storeProfile'
+
+const storeProfileStore = useStoreProfileStore()
+
+onMounted(() => {
+  storeProfileStore.fetchProfile()
+})
+
+const profile = computed(() => storeProfileStore.profile)
 
 const values = [
   {
@@ -29,12 +37,21 @@ const values = [
 ]
 
 const operationalRows = computed(() => [
-  { key: 'address', label: 'Alamat', value: STORE_PROFILE.address, icon: MapPin },
-  { key: 'phone', label: 'Telepon', value: STORE_PROFILE.phone, icon: null },
-  { key: 'openingHours', label: 'Jam buka', value: STORE_PROFILE.openingHours, icon: null },
+  { key: 'address', label: 'Alamat', value: profile.value.address },
+  { key: 'phone', label: 'Telepon', value: profile.value.phone },
+  { key: 'whatsapp', label: 'WhatsApp', value: profile.value.whatsapp },
+  { key: 'openingHours', label: 'Jam buka', value: profile.value.openingHours },
+  { key: 'timezone', label: 'Zona waktu', value: `${profile.value.timezone} (WITA)` },
 ])
 
-const hasOperationalInfo = computed(() => operationalRows.value.some((row) => Boolean(row.value)))
+const hasOperationalInfo = computed(() =>
+  Boolean(
+    profile.value.address ||
+      profile.value.phone ||
+      profile.value.whatsapp ||
+      profile.value.openingHours,
+  ),
+)
 </script>
 
 <template>
@@ -49,11 +66,11 @@ const hasOperationalInfo = computed(() => operationalRows.value.some((row) => Bo
           <h1
             class="mt-3 text-3xl leading-[1.15] font-extrabold tracking-tight text-ink sm:text-4xl"
           >
-            Kenal lebih dekat dengan {{ STORE_PROFILE.name }}.
+            Kenal lebih dekat dengan {{ profile.storeName }}.
           </h1>
 
           <p class="mt-4 text-sm leading-relaxed text-ink-soft sm:text-base">
-            {{ STORE_PROFILE.name }} hadir untuk memudahkan belanja kebutuhan pokok keluarga dan
+            {{ profile.storeName }} hadir untuk memudahkan belanja kebutuhan pokok keluarga dan
             pelaku usaha. Dari beras pilihan hingga bumbu dapur, semuanya tersedia dalam satu
             katalog yang sederhana dan mudah dijelajahi.
           </p>
@@ -75,7 +92,7 @@ const hasOperationalInfo = computed(() => operationalRows.value.some((row) => Bo
 
         <ProductImage
           :src="null"
-          alt="Foto toko Cahaya Maspul"
+          :alt="`Foto toko ${profile.storeName}`"
           ratio="4/3"
           rounded="3xl"
           placeholder-text="Foto toko belum tersedia"
@@ -117,8 +134,16 @@ const hasOperationalInfo = computed(() => operationalRows.value.some((row) => Bo
         Mampir ke Toko Kami
       </h2>
       <p class="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted sm:text-[15px]">
-        Informasi operasional toko ditampilkan dari konfigurasi resmi {{ STORE_PROFILE.name }}.
+        Informasi operasional ditampilkan langsung dari pengaturan resmi {{ profile.storeName }}.
       </p>
+
+      <InfoBanner
+        v-if="storeProfileStore.error"
+        class="mt-4"
+        variant="warning"
+        title="Profil toko belum dapat dimuat dari server"
+        :description="storeProfileStore.error"
+      />
 
       <div class="mt-5 grid gap-4 lg:grid-cols-2 lg:gap-5">
         <div class="rounded-card border border-line bg-white p-5 shadow-card sm:p-6">
@@ -129,15 +154,15 @@ const hasOperationalInfo = computed(() => operationalRows.value.some((row) => Bo
           <dl class="mt-4 space-y-3 text-sm">
             <div class="flex gap-3">
               <dt class="w-28 shrink-0 text-muted">Nama toko</dt>
-              <dd class="font-semibold text-ink">{{ STORE_PROFILE.name }}</dd>
+              <dd class="font-semibold text-ink">{{ profile.storeName }}</dd>
             </div>
             <div class="flex gap-3">
               <dt class="w-28 shrink-0 text-muted">Jenis usaha</dt>
-              <dd class="font-semibold text-ink">{{ STORE_PROFILE.type }}</dd>
+              <dd class="font-semibold text-ink">{{ profile.type }}</dd>
             </div>
             <div class="flex gap-3">
               <dt class="w-28 shrink-0 text-muted">Tagline</dt>
-              <dd class="text-ink-soft">{{ STORE_PROFILE.tagline }}</dd>
+              <dd class="text-ink-soft">{{ profile.tagline }}</dd>
             </div>
           </dl>
 
@@ -157,22 +182,17 @@ const hasOperationalInfo = computed(() => operationalRows.value.some((row) => Bo
             <InfoBanner
               v-else
               variant="info"
-              title="Informasi operasional belum tersedia"
-              :description="STORE_PROFILE.dataNotice"
+              title="Informasi operasional belum dikonfigurasi"
+              description="Alamat, nomor kontak, dan jam buka toko belum diisi oleh Owner melalui pengaturan toko."
             />
           </div>
         </div>
 
-
         <div class="overflow-hidden rounded-card bg-mint-100 ring-1 ring-mint-200">
-          <!-- Peta Google Maps -->
-          <div
-            v-if="STORE_PROFILE.mapEmbedUrl"
-            class="relative aspect-[4/3] w-full"
-          >
+          <div v-if="profile.mapEmbedUrl" class="relative aspect-[4/3] w-full">
             <iframe
-              :src="STORE_PROFILE.mapEmbedUrl"
-              title="Lokasi Cahaya Maspul di Google Maps"
+              :src="profile.mapEmbedUrl"
+              :title="`Lokasi ${profile.storeName} di Google Maps`"
               class="absolute inset-0 h-full w-full border-0"
               loading="lazy"
               allowfullscreen
@@ -180,40 +200,40 @@ const hasOperationalInfo = computed(() => operationalRows.value.some((row) => Bo
             />
           </div>
 
-          <!-- Fallback jika URL embed belum tersedia -->
           <div
             v-else
             class="relative flex min-h-64 flex-col items-center justify-center p-6 text-center"
           >
-            <MapPin class="h-10 w-10 text-forest-700" />
+            <MapPin class="h-10 w-10 text-forest-700" aria-hidden="true" />
             <p class="mt-4 text-sm font-extrabold text-ink">
-              {{ STORE_PROFILE.mapUrl
-                ? 'Peta belum ditampilkan di halaman'
-                : 'Lokasi toko belum dikonfigurasi' }}
+              {{
+                profile.mapUrl
+                  ? 'Peta belum ditampilkan di halaman'
+                  : 'Lokasi toko belum dikonfigurasi'
+              }}
             </p>
             <p class="mt-1 text-xs text-muted">
-              Buka lokasi toko melalui Google Maps.
+              {{
+                profile.mapUrl
+                  ? 'Buka lokasi toko melalui Google Maps.'
+                  : 'Pemilik toko belum mengatur koordinat atau tautan peta resmi.'
+              }}
             </p>
           </div>
 
-          <!-- Tombol buka Google Maps -->
-          <div
-            v-if="STORE_PROFILE.mapUrl"
-            class="border-t border-line bg-white p-3 text-center"
-          >
+          <div v-if="profile.mapUrl" class="border-t border-line bg-white p-3 text-center">
             <a
-              :href="STORE_PROFILE.mapUrl"
+              :href="profile.mapUrl"
               target="_blank"
               rel="noopener noreferrer"
               class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-forest-700 transition-colors hover:bg-mint-50"
             >
-              <MapPin class="h-4 w-4" />
+              <MapPin class="h-4 w-4" aria-hidden="true" />
               Buka di Google Maps
-              <ArrowRight class="h-4 w-4" />
+              <ArrowRight class="h-4 w-4" aria-hidden="true" />
             </a>
           </div>
         </div>
-
       </div>
     </section>
 
@@ -225,8 +245,8 @@ const hasOperationalInfo = computed(() => operationalRows.value.some((row) => Bo
           Siap melihat produk kami?
         </h2>
         <p class="max-w-lg text-sm leading-relaxed text-muted sm:text-[15px]">
-          Jelajahi katalog {{ STORE_PROFILE.name }} dan temukan kebutuhan dapur untuk keluarga
-          maupun usaha Anda.
+          Jelajahi katalog {{ profile.storeName }} dan temukan kebutuhan dapur untuk keluarga maupun
+          usaha Anda.
         </p>
         <RouterLink
           to="/katalog"

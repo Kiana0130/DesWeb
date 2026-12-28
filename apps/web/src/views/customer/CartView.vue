@@ -1,23 +1,44 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ArrowLeft, ArrowRight, ShoppingCart, Trash2 } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, RefreshCw, ShoppingCart, Trash2 } from '@lucide/vue'
 
 import BaseButton from '@/components/common/BaseButton.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import InfoBanner from '@/components/common/InfoBanner.vue'
 import Breadcrumb from '@/components/customer/Breadcrumb.vue'
 import CartItemRow from '@/components/customer/CartItemRow.vue'
 import CartSummary from '@/components/customer/CartSummary.vue'
 import { useToast } from '@/composables/useToast'
 import { useCartStore } from '@/stores/cart'
+import { formatQty } from '@/utils/decimal'
 
 const cartStore = useCartStore()
 const toast = useToast()
 
 const confirmClearOpen = ref(false)
-
 const breadcrumbItems = [{ label: 'Beranda', to: '/' }, { label: 'Keranjang' }]
+
+onMounted(() => {
+  if (!cartStore.isEmpty) {
+    cartStore.syncAndValidateCart()
+  }
+})
+
+async function handleSync() {
+  const res = await cartStore.syncAndValidateCart()
+  if (res.ok) {
+    toast.info('Keranjang diperbarui', 'Harga dan ketersediaan stok telah disinkronkan dari server.')
+  } else {
+    toast.error('Gagal menyinkronkan', res.message || 'Periksa koneksi Anda.')
+  }
+}
+
+function acceptPriceChanges() {
+  cartStore.acknowledgePriceChanges()
+  toast.info('Harga terbaru diterapkan', 'Ringkasan belanja memakai harga server terkini.')
+}
 
 function askClearCart() {
   if (cartStore.isEmpty) return
@@ -47,21 +68,50 @@ function confirmClearCart() {
             Keranjang Belanja
           </h1>
           <p class="mt-2 text-sm leading-relaxed text-muted sm:text-base">
-            Periksa belanjaan Anda, lalu lanjutkan ke pemesanan untuk pengambilan di toko.
+            Periksa produk, satuan, dan jumlah Anda sebelum melanjutkan ke pemesanan.
           </p>
         </div>
 
-        <p
-          v-if="!cartStore.isEmpty"
-          class="rounded-pill bg-mint-100 px-3.5 py-1.5 text-xs font-bold text-forest-700 sm:text-sm"
-          data-testid="cart-item-count"
-        >
-          {{ cartStore.totalQty }} barang
-        </p>
+        <div v-if="!cartStore.isEmpty" class="flex items-center gap-2">
+          <BaseButton variant="outline" size="sm" :loading="cartStore.syncing" @click="handleSync">
+            <template #icon-left>
+              <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+            </template>
+            Perbarui Stok & Harga
+          </BaseButton>
+          <p
+            class="rounded-pill bg-mint-100 px-3.5 py-1.5 text-xs font-bold text-forest-700 sm:text-sm"
+            data-testid="cart-item-count"
+          >
+            {{ formatQty(cartStore.totalQty) }} item
+          </p>
+        </div>
       </div>
     </section>
 
     <section class="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-6 lg:px-8">
+      <InfoBanner
+        v-if="cartStore.syncError"
+        class="mb-4"
+        variant="error"
+        title="Gagal memvalidasi keranjang ke server"
+        :description="cartStore.syncError"
+      >
+        <BaseButton class="mt-2" variant="outline" size="sm" @click="handleSync">Coba lagi</BaseButton>
+      </InfoBanner>
+
+      <InfoBanner
+        v-if="cartStore.priceChangedLines.length > 0"
+        class="mb-4"
+        variant="warning"
+        title="Terdapat perubahan harga dari server"
+        description="Harga satu atau lebih produk berubah sejak ditambahkan ke keranjang. Total dihitung menggunakan harga terbaru."
+      >
+        <BaseButton class="mt-2" variant="outline" size="sm" @click="acceptPriceChanges">
+          Oke, gunakan harga terbaru
+        </BaseButton>
+      </InfoBanner>
+
       <EmptyState
         v-if="cartStore.isEmpty"
         title="Keranjang masih kosong"
@@ -83,7 +133,11 @@ function confirmClearCart() {
       <div v-else class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div class="rounded-card border border-line bg-white p-4 shadow-card sm:p-5">
           <div class="divide-y divide-line">
-            <CartItemRow v-for="line in cartStore.lineItems" :key="line.productId" :line="line" />
+            <CartItemRow
+              v-for="line in cartStore.lineItems"
+              :key="line.productUnitId"
+              :line="line"
+            />
           </div>
 
           <div

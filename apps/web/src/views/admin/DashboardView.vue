@@ -1,129 +1,188 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
+  AlertTriangle,
   ArrowRight,
-  CircleCheck,
   ClipboardList,
   Clock,
   Hourglass,
   Package,
   PackageCheck,
-  PackageX,
-  XCircle,
+  Receipt,
+  RefreshCw,
+  Smartphone,
 } from '@lucide/vue'
 
+import { adminApi, catalogApi, inventoryApi, mapApiErrorMessage, ordersApi, posApi } from '@/api'
+import BaseButton from '@/components/common/BaseButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import InfoBanner from '@/components/common/InfoBanner.vue'
+import StatusBadge from '@/components/common/StatusBadge.vue'
 import OrderDetailModal from '@/components/admin/OrderDetailModal.vue'
 import OrderTable from '@/components/admin/OrderTable.vue'
 import QuickActions from '@/components/admin/QuickActions.vue'
 import StatCard from '@/components/admin/StatCard.vue'
-import { useOrderStore } from '@/stores/orders'
-import { useProductStore } from '@/stores/products'
+import { formatRupiah } from '@/composables/useFormatRupiah'
+import { formatDateTimeWita } from '@/utils/date'
+import { formatQty } from '@/utils/decimal'
 
-const productStore = useProductStore()
-const orderStore = useOrderStore()
+const loading = ref(true)
+const error = ref('')
+const stale = ref(false)
+const lastLoadedAt = ref(null)
+
+const stats = ref({
+  totalProducts: 0,
+  activeProducts: 0,
+  lowStockCount: 0,
+  totalWebOrders: 0,
+  newOrdersCount: 0,
+  processingOrdersCount: 0,
+  readyOrdersCount: 0,
+  activeDevicesCount: 0,
+  maxDevices: 5,
+  pendingDevicesCount: 0,
+  totalPosSales: 0,
+})
+
+const recentOrders = ref([])
+const recentPosSales = ref([])
+const lowStockPools = ref([])
 
 const detailOpen = ref(false)
 const selectedOrderId = ref(null)
-const selectedOrder = computed(() =>
-  selectedOrderId.value ? orderStore.getOrderById(selectedOrderId.value) : null,
-)
-
-const activeOutOfStock = computed(
-  () => productStore.activeProducts.filter((product) => product.stock === 0).length,
-)
-const readyOrders = computed(
-  () => orderStore.orders.filter((order) => order.status === 'siap_diambil').length,
-)
-const cancelledOrders = computed(
-  () => orderStore.orders.filter((order) => order.status === 'dibatalkan').length,
-)
 
 const primaryStats = computed(() => [
   {
     title: 'Total Produk',
-    value: productStore.products.length,
-    description: 'Semua produk yang tersimpan di katalog.',
+    value: stats.value.totalProducts,
+    description: `${stats.value.activeProducts} produk aktif di katalog.`,
     icon: Package,
     variant: 'brand',
   },
   {
-    title: 'Produk Aktif',
-    value: productStore.activeProducts.length,
-    description: 'Tampil di katalog pelanggan.',
-    icon: PackageCheck,
-    variant: 'mint',
+    title: 'Stok Menipis / Habis',
+    value: stats.value.lowStockCount,
+    description: 'Stock pool pada/di bawah batas minimum.',
+    icon: AlertTriangle,
+    variant: stats.value.lowStockCount > 0 ? 'rose' : 'mint',
   },
   {
-    title: 'Produk Stok Habis',
-    value: activeOutOfStock.value,
-    description: 'Produk aktif dengan stok 0.',
-    icon: PackageX,
-    variant: 'rose',
-  },
-  {
-    title: 'Total Pesanan',
-    value: orderStore.totalOrders,
-    description: 'Seluruh pesanan tersimpan di perangkat ini.',
-    icon: ClipboardList,
-    variant: 'brand',
-  },
-])
-
-const statusStats = computed(() => [
-  {
-    title: 'Pesanan Baru',
-    value: orderStore.newOrders.length,
-    description: 'Menunggu diproses.',
+    title: 'Pesanan Web Baru',
+    value: stats.value.newOrdersCount,
+    description: `${stats.value.processingOrdersCount} diproses · ${stats.value.readyOrdersCount} siap diambil.`,
     icon: Clock,
     variant: 'cream',
   },
   {
-    title: 'Diproses',
-    value: orderStore.processingOrders.length,
-    description: 'Sedang ditangani.',
+    title: 'Perangkat POS Aktif',
+    value: `${stats.value.activeDevicesCount}/${stats.value.maxDevices}`,
+    description:
+      stats.value.pendingDevicesCount > 0
+        ? `${stats.value.pendingDevicesCount} menunggu persetujuan Owner.`
+        : 'Seluruh perangkat terpantau.',
+    icon: Smartphone,
+    variant: 'sky',
+  },
+])
+
+const secondaryStats = computed(() => [
+  {
+    title: 'Total Pesanan Website',
+    value: stats.value.totalWebOrders,
+    description: 'Seluruh pesanan pelanggan di database.',
+    icon: ClipboardList,
+    variant: 'brand',
+  },
+  {
+    title: 'Sedang Diproses',
+    value: stats.value.processingOrdersCount,
+    description: 'Stok sedang direservasi.',
     icon: Hourglass,
     variant: 'sky',
   },
   {
     title: 'Siap Diambil',
-    value: readyOrders.value,
-    description: 'Siap diambil pelanggan.',
+    value: stats.value.readyOrdersCount,
+    description: 'Menunggu pengambilan di toko.',
     icon: PackageCheck,
     variant: 'mint',
   },
   {
-    title: 'Selesai',
-    value: orderStore.completedOrders.length,
-    description: 'Pesanan selesai.',
-    icon: CircleCheck,
+    title: 'Transaksi POS Tercatat',
+    value: stats.value.totalPosSales,
+    description: 'Riwayat transaksi kasir POS.',
+    icon: Receipt,
     variant: 'brand',
-  },
-  {
-    title: 'Dibatalkan',
-    value: cancelledOrders.value,
-    description: 'Pesanan dibatalkan.',
-    icon: XCircle,
-    variant: 'rose',
   },
 ])
 
-const recentOrders = computed(() =>
-  [...orderStore.orders]
-    .sort((a, b) => {
-      const timeA = new Date(a.createdAt).getTime()
-      const timeB = new Date(b.createdAt).getTime()
-      const diff = (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA)
-      return diff !== 0 ? diff : String(b.id).localeCompare(String(a.id))
-    })
-    .slice(0, 5),
-)
+async function loadDashboard() {
+  loading.value = true
+  error.value = ''
+
+  try {
+    const [
+      allProductsRes,
+      activeProductsRes,
+      lowStockRes,
+      recentOrdersRes,
+      newOrdersRes,
+      procOrdersRes,
+      readyOrdersRes,
+      devicesRes,
+      posSalesRes,
+    ] = await Promise.all([
+      catalogApi.listProducts({ page: 1, limit: 1 }),
+      catalogApi.listProducts({ isActive: true, page: 1, limit: 1 }),
+      inventoryApi.listLowStock(),
+      ordersApi.listWebOrders({ page: 1, limit: 5 }),
+      ordersApi.listWebOrders({ orderStatus: 'baru', page: 1, limit: 1 }),
+      ordersApi.listWebOrders({ orderStatus: 'diproses', page: 1, limit: 1 }),
+      ordersApi.listWebOrders({ orderStatus: 'siap_diambil', page: 1, limit: 1 }),
+      adminApi.listDevices(),
+      posApi.listPosSales({ page: 1, limit: 5 }),
+    ])
+
+    const devicesList = devicesRes.data?.devices ?? []
+    const lowList = Array.isArray(lowStockRes.data) ? lowStockRes.data : []
+
+    stats.value = {
+      totalProducts: allProductsRes.pagination?.totalItems ?? 0,
+      activeProducts: activeProductsRes.pagination?.totalItems ?? 0,
+      lowStockCount: lowList.length,
+      totalWebOrders: recentOrdersRes.pagination?.totalItems ?? 0,
+      newOrdersCount: newOrdersRes.pagination?.totalItems ?? 0,
+      processingOrdersCount: procOrdersRes.pagination?.totalItems ?? 0,
+      readyOrdersCount: readyOrdersRes.pagination?.totalItems ?? 0,
+      activeDevicesCount: devicesRes.data?.quota?.activeCount ?? 0,
+      maxDevices: devicesRes.data?.quota?.maxActivePosDevices ?? 5,
+      pendingDevicesCount: devicesList.filter((d) => d.status === 'PENDING').length,
+      totalPosSales: posSalesRes.pagination?.totalItems ?? 0,
+    }
+
+    recentOrders.value = Array.isArray(recentOrdersRes.data) ? recentOrdersRes.data : []
+    recentPosSales.value = Array.isArray(posSalesRes.data) ? posSalesRes.data : []
+    lowStockPools.value = lowList.slice(0, 5)
+    lastLoadedAt.value = new Date().toISOString()
+    stale.value = false
+  } catch (err) {
+    error.value = mapApiErrorMessage(err, 'Gagal memuat ringkasan operasional dari server.')
+    if (lastLoadedAt.value) stale.value = true
+  } finally {
+    loading.value = false
+  }
+}
 
 function openOrder(order) {
   selectedOrderId.value = order.id
   detailOpen.value = true
 }
+
+onMounted(() => {
+  loadDashboard()
+})
 </script>
 
 <template>
@@ -132,17 +191,50 @@ function openOrder(order) {
       <div>
         <h1 class="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Dashboard</h1>
         <p class="mt-1 text-sm leading-relaxed text-muted">
-          Kelola aktivitas toko dengan mudah dan teratur.
+          Ringkasan operasional langsung dari database server Cahaya Maspul.
         </p>
       </div>
-      <span class="rounded-pill bg-mint-100 px-3 py-1.5 text-xs font-bold text-forest-700">
-        Data simulasi
-      </span>
+      <div class="flex items-center gap-2">
+        <span
+          v-if="lastLoadedAt"
+          class="hidden rounded-pill bg-mint-100 px-3 py-1.5 text-xs font-semibold text-forest-700 sm:inline-flex"
+        >
+          Diperbarui {{ formatDateTimeWita(lastLoadedAt) }}
+        </span>
+        <BaseButton variant="outline" size="sm" :loading="loading" @click="loadDashboard">
+          <template #icon-left>
+            <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+          </template>
+          Muat Ulang
+        </BaseButton>
+      </div>
     </header>
 
-    <section aria-label="Statistik produk">
-      <h2 class="sr-only">Statistik produk</h2>
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <InfoBanner
+      v-if="error"
+      variant="error"
+      :title="stale ? 'Data dashboard gagal diperbarui' : 'Gagal memuat dashboard'"
+      :description="error"
+    >
+      <BaseButton class="mt-2" variant="outline" size="sm" @click="loadDashboard">
+        Coba lagi
+      </BaseButton>
+    </InfoBanner>
+
+    <section aria-label="Ringkasan operasional utama">
+      <div
+        v-if="loading && !lastLoadedAt"
+        class="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        aria-label="Memuat statistik"
+      >
+        <div
+          v-for="n in 4"
+          :key="n"
+          class="h-28 animate-pulse rounded-card border border-line bg-white p-4"
+        />
+      </div>
+
+      <div v-else class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           v-for="card in primaryStats"
           :key="card.title"
@@ -155,11 +247,10 @@ function openOrder(order) {
       </div>
     </section>
 
-    <section aria-label="Statistik pesanan">
-      <h2 class="sr-only">Statistik pesanan</h2>
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+    <section aria-label="Ringkasan pesanan dan transaksi">
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
-          v-for="card in statusStats"
+          v-for="card in secondaryStats"
           :key="card.title"
           :title="card.title"
           :value="card.value"
@@ -170,50 +261,171 @@ function openOrder(order) {
       </div>
     </section>
 
-    <section aria-labelledby="recent-orders-heading">
-      <div class="mb-3 flex items-end justify-between gap-3">
-        <div>
-          <h2
-            id="recent-orders-heading"
-            class="text-lg font-extrabold tracking-tight text-ink sm:text-xl"
-          >
-            Pesanan Terbaru
-          </h2>
-          <p class="mt-0.5 text-sm text-muted">
-            Maksimal lima pesanan terbaru berdasarkan waktu dibuat.
-          </p>
-        </div>
-        <RouterLink
-          to="/admin/pesanan"
-          class="inline-flex min-h-11 items-center gap-1.5 rounded-lg py-2 text-sm font-bold text-forest-700 transition-colors hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-        >
-          Lihat semua
-          <ArrowRight class="h-4 w-4" :stroke-width="2" aria-hidden="true" />
-        </RouterLink>
-      </div>
+    <InfoBanner
+      variant="info"
+      title="Laporan Penjualan & Laba Lanjutan (Fase 6)"
+      description="Agregasi omzet harian, laba kotor MWA, valuasi persediaan, dan audit log lintas kanal dijadwalkan pada Fase 6 sesuai roadmap. Angka di atas adalah data operasional aktual dari endpoint backend yang tersedia."
+    />
 
-      <div class="grid items-start gap-5 lg:grid-cols-3">
-        <div class="min-w-0 lg:col-span-2">
+    <div class="grid items-start gap-5 lg:grid-cols-3">
+      <div class="min-w-0 space-y-6 lg:col-span-2">
+        <!-- Pesanan website terbaru -->
+        <section aria-labelledby="recent-orders-heading">
+          <div class="mb-3 flex items-end justify-between gap-3">
+            <div>
+              <h2
+                id="recent-orders-heading"
+                class="text-lg font-extrabold tracking-tight text-ink sm:text-xl"
+              >
+                Pesanan Website Terbaru
+              </h2>
+              <p class="mt-0.5 text-sm text-muted">
+                Lima pesanan terbaru yang masuk dari website pelanggan.
+              </p>
+            </div>
+            <RouterLink
+              to="/admin/pesanan"
+              class="inline-flex min-h-10 items-center gap-1.5 rounded-lg py-2 text-sm font-bold text-forest-700 hover:text-brand-600"
+            >
+              Lihat semua
+              <ArrowRight class="h-4 w-4" :stroke-width="2" aria-hidden="true" />
+            </RouterLink>
+          </div>
+
           <OrderTable
             v-if="recentOrders.length > 0"
             :orders="recentOrders"
             compact
             @view="openOrder"
           />
-
           <EmptyState
             v-else
-            title="Belum ada pesanan"
-            description="Pesanan pelanggan yang dibuat dari halaman pemesanan akan tampil di sini."
+            title="Belum ada pesanan website"
+            description="Pesanan pelanggan yang dikirim dari katalog website akan tampil di sini."
             :icon="ClipboardList"
             compact
           />
-        </div>
+        </section>
 
-        <QuickActions />
+        <!-- Stok menipis -->
+        <section aria-labelledby="low-stock-heading">
+          <div class="mb-3 flex items-end justify-between gap-3">
+            <div>
+              <h2
+                id="low-stock-heading"
+                class="text-lg font-extrabold tracking-tight text-ink sm:text-xl"
+              >
+                Peringatan Stok Menipis
+              </h2>
+              <p class="mt-0.5 text-sm text-muted">
+                Pool dengan stok tersedia pada atau di bawah batas minimum.
+              </p>
+            </div>
+            <RouterLink
+              to="/admin/inventaris"
+              class="inline-flex min-h-10 items-center gap-1.5 rounded-lg py-2 text-sm font-bold text-forest-700 hover:text-brand-600"
+            >
+              Buka Inventaris
+              <ArrowRight class="h-4 w-4" :stroke-width="2" aria-hidden="true" />
+            </RouterLink>
+          </div>
+
+          <div
+            v-if="lowStockPools.length > 0"
+            class="overflow-hidden rounded-card border border-line bg-white shadow-card"
+          >
+            <ul class="divide-y divide-line">
+              <li
+                v-for="pool in lowStockPools"
+                :key="pool.id"
+                class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+              >
+                <div class="min-w-0">
+                  <p class="truncate font-bold text-ink">
+                    {{ pool.productName }} — {{ pool.name }}
+                  </p>
+                  <p class="text-xs text-muted">
+                    Tersedia {{ formatQty(pool.availableQty) }} {{ pool.baseUnit }} · Min
+                    {{ formatQty(pool.minStockQty) }} · Target {{ formatQty(pool.targetStockQty) }}
+                  </p>
+                </div>
+                <StatusBadge
+                  kind="generic"
+                  :label="pool.stockHealth === 'OUT_OF_STOCK' ? 'Stok Habis' : 'Menipis'"
+                  :tone="pool.stockHealth === 'OUT_OF_STOCK' ? 'danger' : 'warning'"
+                />
+              </li>
+            </ul>
+          </div>
+          <EmptyState
+            v-else
+            title="Stok aman"
+            description="Tidak ada stock pool aktif yang berada di bawah batas minimum."
+            :icon="PackageCheck"
+            compact
+          />
+        </section>
+
+        <!-- Transaksi POS terbaru -->
+        <section aria-labelledby="recent-pos-heading">
+          <div class="mb-3 flex items-end justify-between gap-3">
+            <div>
+              <h2
+                id="recent-pos-heading"
+                class="text-lg font-extrabold tracking-tight text-ink sm:text-xl"
+              >
+                Transaksi POS Terbaru
+              </h2>
+            </div>
+            <RouterLink
+              to="/admin/transaksi-pos"
+              class="inline-flex min-h-10 items-center gap-1.5 rounded-lg py-2 text-sm font-bold text-forest-700 hover:text-brand-600"
+            >
+              Lihat semua
+              <ArrowRight class="h-4 w-4" :stroke-width="2" aria-hidden="true" />
+            </RouterLink>
+          </div>
+
+          <div
+            v-if="recentPosSales.length > 0"
+            class="overflow-hidden rounded-card border border-line bg-white shadow-card"
+          >
+            <ul class="divide-y divide-line">
+              <li
+                v-for="sale in recentPosSales"
+                :key="sale.id"
+                class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+              >
+                <div class="min-w-0">
+                  <p class="font-mono font-bold text-ink">{{ sale.receiptNumber }}</p>
+                  <p class="text-xs text-muted">{{ formatDateTimeWita(sale.completedAt || sale.createdAt) }}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="font-extrabold text-ink tabular-nums">
+                    {{ formatRupiah(sale.totalAmount) }}
+                  </span>
+                  <StatusBadge :status="sale.paymentStatus" kind="payment" />
+                </div>
+              </li>
+            </ul>
+          </div>
+          <EmptyState
+            v-else
+            title="Belum ada transaksi POS"
+            description="Transaksi yang dibuat dari perangkat kasir POS akan muncul di sini."
+            :icon="Receipt"
+            compact
+          />
+        </section>
       </div>
-    </section>
 
-    <OrderDetailModal v-model="detailOpen" :order="selectedOrder" />
+      <QuickActions />
+    </div>
+
+    <OrderDetailModal
+      v-model="detailOpen"
+      :order-id="selectedOrderId"
+      @updated="loadDashboard"
+    />
   </div>
 </template>

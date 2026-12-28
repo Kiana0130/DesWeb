@@ -1,8 +1,9 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { ArrowRight, CircleAlert, ShoppingCart } from '@lucide/vue'
+import { ArrowRight, CircleAlert, RefreshCw, ShoppingCart } from '@lucide/vue'
 
+import { mapApiErrorMessage } from '@/api'
 import BaseButton from '@/components/common/BaseButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import InfoBanner from '@/components/common/InfoBanner.vue'
@@ -12,13 +13,12 @@ import OrderSuccessModal from '@/components/customer/OrderSuccessModal.vue'
 import OrderSummary from '@/components/customer/OrderSummary.vue'
 import { formatRupiah } from '@/composables/useFormatRupiah'
 import { useToast } from '@/composables/useToast'
-import { STORE_PROFILE } from '@/data/store'
 import { useCartStore } from '@/stores/cart'
-import { useOrderStore } from '@/stores/orders'
+import { useStoreProfileStore } from '@/stores/storeProfile'
 
 const router = useRouter()
 const cartStore = useCartStore()
-const orderStore = useOrderStore()
+const storeProfileStore = useStoreProfileStore()
 const toast = useToast()
 
 const form = reactive({
@@ -36,7 +36,7 @@ const errors = reactive({
 
 const submitting = ref(false)
 const successOpen = ref(false)
-const successOrder = ref(null)
+const successOrderResult = ref(null)
 const submitError = ref('')
 
 const breadcrumbItems = [
@@ -46,12 +46,26 @@ const breadcrumbItems = [
 ]
 
 const hasUnavailable = computed(() => cartStore.unavailableLines.length > 0)
-const canSubmit = computed(() => !cartStore.isEmpty && !hasUnavailable.value && !submitting.value)
+const canSubmit = computed(
+  () =>
+    !cartStore.isEmpty &&
+    !hasUnavailable.value &&
+    !cartStore.syncing &&
+    !cartStore.syncError &&
+    !submitting.value,
+)
 const showRecap = computed(
-  () => Boolean(successOrder.value) && cartStore.isEmpty && !successOpen.value,
+  () => Boolean(successOrderResult.value?.order) && cartStore.isEmpty && !successOpen.value,
 )
 
 const PHONE_ALLOWED = /^[0-9+\-().\s]+$/
+
+onMounted(() => {
+  storeProfileStore.fetchProfile()
+  if (!cartStore.isEmpty) {
+    cartStore.syncAndValidateCart()
+  }
+})
 
 function validatePhone(raw) {
   const value = String(raw ?? '').trim()
@@ -59,19 +73,19 @@ function validatePhone(raw) {
   if (!PHONE_ALLOWED.test(value))
     return 'Nomor telepon hanya boleh berisi angka dan tanda +, -, spasi, atau kurung.'
   const digits = value.replace(/\D/g, '')
-  if (digits.length < 9) return 'Nomor telepon terlalu pendek. Contoh: 0812-0000-1234.'
-  if (digits.length > 15) return 'Nomor telepon terlalu panjang.'
+  if (digits.length < 6) return 'Nomor telepon terlalu pendek. Contoh: 0812-0000-1234.'
+  if (digits.length > 32) return 'Nomor telepon terlalu panjang.'
   return ''
 }
 
 function validateForm() {
   errors.customerName = form.customerName.trim() ? '' : 'Nama pemesan wajib diisi.'
-  if (!errors.customerName && form.customerName.trim().length > 80) {
-    errors.customerName = 'Nama pemesan maksimal 80 karakter.'
+  if (!errors.customerName && form.customerName.trim().length > 120) {
+    errors.customerName = 'Nama pemesan maksimal 120 karakter.'
   }
   errors.customerPhone = validatePhone(form.customerPhone)
-  errors.pickupTime = ''
-  errors.note = form.note.length > 300 ? 'Catatan maksimal 300 karakter.' : ''
+  errors.pickupTime = form.pickupTime.length > 120 ? 'Waktu ambil maksimal 120 karakter.' : ''
+  errors.note = form.note.length > 1000 ? 'Catatan maksimal 1000 karakter.' : ''
   return !errors.customerName && !errors.customerPhone && !errors.pickupTime && !errors.note
 }
 
@@ -86,53 +100,14 @@ function clearAllErrors() {
   errors.note = ''
 }
 
-function failureMessage(result) {
-  switch (result.reason) {
-    case 'INVALID_CUSTOMER_NAME':
-      return 'Nama pemesan belum diisi dengan benar.'
-    case 'INVALID_CUSTOMER_PHONE':
-      return 'Nomor telepon pemesan belum diisi dengan benar.'
-    case 'EMPTY_ORDER':
-      return 'Keranjang kosong. Tambahkan produk terlebih dahulu.'
-    case 'INVALID_ITEM':
-    case 'INVALID_QTY':
-      return 'Ada item keranjang yang tidak valid. Periksa kembali keranjang Anda.'
-    case 'PRODUCT_NOT_FOUND':
-      return 'Ada produk di keranjang yang sudah tidak ada di katalog. Hapus produk tersebut dari keranjang.'
-    case 'PRODUCT_INACTIVE':
-      return 'Ada produk di keranjang yang sedang tidak dijual. Hapus produk tersebut dari keranjang.'
-    case 'OUT_OF_STOCK':
-      return 'Ada produk di keranjang yang stoknya habis. Hapus produk tersebut dari keranjang.'
-    case 'INSUFFICIENT_STOCK': {
-      const name = cartStore.lineItems.find((line) => line.productId === result.productId)?.name
-      const stockText =
-        typeof result.availableStock === 'number' ? ` Stok tersedia: ${result.availableStock}.` : ''
-      return `${name ? `Stok ${name} tidak mencukupi.` : 'Ada produk yang stoknya tidak mencukupi.'}${stockText} Sesuaikan jumlah di keranjang lalu coba lagi.`
-    }
-    default:
-      return 'Pesanan belum berhasil dibuat. Silakan periksa kembali data Anda.'
-  }
-}
-
-function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 async function handleSubmit() {
-  // Guard sinkron: klik berulang tidak memicu pesanan ganda.
   if (submitting.value) return
 
   if (cartStore.isEmpty) {
     toast.error('Keranjang kosong', 'Tambahkan produk sebelum membuat pesanan.')
     return
   }
-  if (hasUnavailable.value) {
-    toast.error(
-      'Perbaiki keranjang',
-      'Masih ada item yang tidak tersedia atau melebihi stok. Perbaiki di halaman keranjang.',
-    )
-    return
-  }
+
   if (!validateForm()) {
     toast.error('Formulir belum lengkap', 'Periksa kembali data pemesanan yang ditandai.')
     return
@@ -141,42 +116,56 @@ async function handleSubmit() {
   submitting.value = true
   submitError.value = ''
 
-  // Loading state singkat agar tombol terlihat memproses (simulasi frontend).
-  await wait(300)
+  try {
+    // Validasi ulang harga & stok terkini dari server sebelum mengirim pesanan
+    const validation = await cartStore.syncAndValidateCart()
+    if (!validation.ok) {
+      submitError.value = validation.message || 'Gagal memvalidasi ketersediaan ke server.'
+      toast.error('Validasi gagal', submitError.value)
+      return
+    }
+    if (!validation.valid) {
+      submitError.value =
+        'Stok atau ketersediaan sebagian item berubah di server. Periksa kembali keranjang Anda.'
+      toast.error('Keranjang perlu diperbaiki', submitError.value)
+      return
+    }
+    if (validation.hasPriceChanges) {
+      cartStore.acknowledgePriceChanges()
+      submitError.value =
+        'Harga beberapa produk baru saja diperbarui di server. Ringkasan sudah disesuaikan — tekan "Buat Pesanan" lagi jika Anda setuju.'
+      toast.warning('Harga diperbarui', submitError.value)
+      return
+    }
 
-  // Kirim hanya item minimal; Order Store memvalidasi ulang stok & menghitung total.
-  const result = orderStore.createOrder({
-    customerName: form.customerName.trim(),
-    customerPhone: form.customerPhone.trim(),
-    pickupTime: form.pickupTime.trim(),
-    note: form.note.trim(),
-    items: cartStore.items.map((item) => ({ productId: item.productId, qty: item.qty })),
-  })
+    const result = await cartStore.submitWebOrder({
+      customerName: form.customerName,
+      customerPhone: form.customerPhone,
+      pickupTimeNote: form.pickupTime,
+      customerNote: form.note,
+    })
 
-  submitting.value = false
-
-  if (!result.success) {
-    submitError.value = failureMessage(result)
+    successOrderResult.value = result
+    form.customerName = ''
+    form.customerPhone = ''
+    form.pickupTime = ''
+    form.note = ''
+    clearAllErrors()
+    successOpen.value = true
+    toast.success(
+      'Pesanan berhasil dibuat',
+      `Nomor pesanan ${result.order.orderNumber} tercatat di sistem toko.`,
+    )
+  } catch (err) {
+    submitError.value = mapApiErrorMessage(err, 'Pesanan belum berhasil dibuat. Silakan coba lagi.')
     toast.error('Pesanan gagal dibuat', submitError.value)
-    return
+  } finally {
+    submitting.value = false
   }
-
-  successOrder.value = result.order
-  cartStore.clearCart()
-  form.customerName = ''
-  form.customerPhone = ''
-  form.pickupTime = ''
-  form.note = ''
-  clearAllErrors()
-  successOpen.value = true
-  toast.success(
-    'Pesanan berhasil dibuat',
-    `ID pesanan ${result.order.id} tersimpan di perangkat ini.`,
-  )
 }
 
 function openRecap() {
-  if (successOrder.value) successOpen.value = true
+  if (successOrderResult.value) successOpen.value = true
 }
 
 function goCatalog() {
@@ -195,7 +184,8 @@ function goCatalog() {
         </p>
         <h1 class="mt-2 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Pemesanan</h1>
         <p class="mt-2 text-sm leading-relaxed text-muted sm:text-base">
-          Isi data pemesan, periksa ringkasan, lalu buat pesanan untuk diambil di toko.
+          Isi data pemesan, periksa ringkasan harga dan satuan terbaru, lalu kirim pesanan untuk
+          diambil di toko.
         </p>
       </div>
     </section>
@@ -211,11 +201,13 @@ function goCatalog() {
           Pesanan tercatat
         </p>
         <h2 class="mt-2 text-xl font-extrabold tracking-tight text-ink sm:text-2xl">
-          Pesanan {{ successOrder.id }} berhasil dibuat
+          Pesanan <span class="font-mono">{{ successOrderResult.order.orderNumber }}</span> berhasil
+          dibuat
         </h2>
         <p class="mt-2 text-sm leading-relaxed text-muted">
-          Total {{ formatRupiah(successOrder.total) }} untuk {{ successOrder.customerName }}. Data
-          pesanan disimpan di penyimpanan lokal browser ini.
+          Total {{ formatRupiah(successOrderResult.order.totalAmount) }} untuk
+          {{ successOrderResult.order.customerName }}. Status awal: <strong>Pesanan Baru</strong>
+          (Belum Dibayar).
         </p>
         <div class="mt-5 flex flex-col justify-center gap-2.5 sm:flex-row">
           <BaseButton variant="outline" @click="openRecap">Lihat Konfirmasi</BaseButton>
@@ -258,6 +250,25 @@ function goCatalog() {
       <div v-else class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6">
         <div class="flex flex-col gap-4">
           <InfoBanner
+            v-if="cartStore.syncError"
+            variant="error"
+            title="Gagal memvalidasi keranjang"
+            :description="cartStore.syncError"
+          >
+            <BaseButton
+              class="mt-2"
+              variant="outline"
+              size="sm"
+              @click="cartStore.syncAndValidateCart()"
+            >
+              <template #icon-left>
+                <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+              </template>
+              Validasi ulang
+            </BaseButton>
+          </InfoBanner>
+
+          <InfoBanner
             v-if="hasUnavailable"
             variant="error"
             title="Keranjang perlu diperbaiki"
@@ -294,8 +305,8 @@ function goCatalog() {
 
           <InfoBanner
             variant="info"
-            :title="`Pesanan disimpan di perangkat ini`"
-            :description="`Pesanan dibuat sebagai simulasi frontend dan disimpan di penyimpanan lokal browser. Pesanan belum dikirim ke server ${STORE_PROFILE.name}. Admin toko dapat melihat dan memprosesnya melalui panel admin di perangkat yang sama.`"
+            title="Pengambilan di Toko & Validasi Server"
+            :description="`Pesanan dikirim langsung ke sistem ${storeProfileStore.storeName}. Pesanan dimulai dengan status Baru (Belum Dibayar) dan stok akan dicadangkan setelah pemilik toko mengonfirmasi pemrosesan.`"
           />
         </div>
 
@@ -314,7 +325,7 @@ function goCatalog() {
               <template #icon-left>
                 <ArrowRight class="h-5 w-5" :stroke-width="2" aria-hidden="true" />
               </template>
-              {{ submitting ? 'Memproses…' : 'Buat Pesanan' }}
+              {{ submitting ? 'Mengirim Pesanan…' : 'Buat Pesanan' }}
             </BaseButton>
 
             <p v-if="hasUnavailable" class="mt-3 flex items-start gap-2 text-xs text-rose-600">
@@ -322,14 +333,14 @@ function goCatalog() {
               Perbaiki item bermasalah di keranjang agar pesanan bisa dibuat.
             </p>
             <p v-else class="mt-3 text-xs leading-relaxed text-muted">
-              Dengan membuat pesanan, Anda setuju pesanan diambil di toko. Stok tidak berkurang
-              otomatis; admin toko memeriksa ketersediaan sebelum memproses pesanan.
+              Permintaan dilindungi idempotency key otomatis sehingga klik ulang saat koneksi
+              lambat tidak membuat pesanan ganda.
             </p>
           </div>
         </div>
       </div>
     </section>
 
-    <OrderSuccessModal v-model="successOpen" :order="successOrder" />
+    <OrderSuccessModal v-model="successOpen" :order-result="successOrderResult" />
   </div>
 </template>

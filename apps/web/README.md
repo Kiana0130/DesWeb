@@ -1,13 +1,15 @@
-# Cahaya Maspul — Sistem Katalog dan Pemesanan Toko Sembako
+# Cahaya Maspul — Website Pelanggan & Panel Admin Owner (`apps/web`)
 
-Website katalog dan pemesanan **frontend-only** untuk toko sembako **Cahaya Maspul**, dibuat untuk
-tugas besar mata kuliah Desain Website. Pelanggan dapat melihat beranda dan informasi toko,
-mencari serta memfilter katalog, melihat detail produk, mengelola keranjang, dan membuat pesanan
-untuk diambil di toko. Admin dapat login (simulasi), melihat dashboard, mengelola produk (CRUD),
-serta mengelola dan mengubah status pesanan.
+Website pelanggan dan panel admin Owner untuk operasional toko sembako **Cahaya Maspul**, dibangun
+dengan Vue 3 + Vite + Pinia + Tailwind CSS v4 dan terintegrasi langsung ke backend NestJS REST API
+(`/api/v1` di `apps/api`).
 
-Seluruh data adalah **data dummy** yang disimpan di browser melalui **LocalStorage** — tidak ada
-backend, REST API, database server, pembayaran, atau autentikasi sungguhan.
+> **Status Integrasi (Fase 3 & Fase 6A):** Seluruh data operasional (profil toko, katalog
+> multi-satuan, keranjang/validasi stok, pesanan website, autentikasi JWT + refresh cookie HttpOnly,
+> inventaris, pembelian, transaksi POS & retur, pengguna, perangkat POS, pengaturan toko, **laporan
+> Owner 7 tab**, dan **viewer audit log read-only**) bersumber langsung dari backend PostgreSQL.
+> Login demo hardcoded `DEMO_ADMIN` telah dihapus; profil toko resmi (`PRD-11`) dan ekspor PDF/XLSX
+> (`PRD-10`) masih menunggu keputusan Owner.
 
 ## Teknologi
 
@@ -53,34 +55,33 @@ npm run lint     # oxlint + eslint (--fix)
 npm run format   # prettier
 ```
 
-## Akun Demo Admin
+## Konfigurasi API & Autentikasi Admin
 
-Login admin adalah **simulasi frontend** — kredensial hardcoded di `src/stores/auth.js`
-(`DEMO_ADMIN`), bukan sistem keamanan produksi.
+Atur base URL API melalui `.env` (lihat `.env.example`, default lokal `http://127.0.0.1:3000/api/v1`).
 
-| Username | Password   | Halaman masuk |
-| -------- | ---------- | ------------- |
-| `admin`  | `admin123` | `/admin/login` |
-
-- Sesi admin disimpan di LocalStorage (`cahayamaspul:admin-session`) **tanpa password**.
-- `/admin/login` hanya untuk yang belum login; `/admin/dashboard`, `/admin/produk`,
-  `/admin/pesanan` hanya untuk `isAuthenticated === true` (route guard Vue Router membaca Auth Store).
-- Tombol **Isi otomatis kredensial demo** mengisi form login.
-
-> Route guard dan login ini hanya menyembunyikan/menampilkan UI di sisi klien. Jangan menganggapnya
-> sebagai kontrol akses yang aman.
+- Login `/admin/login` memanggil `POST /api/v1/auth/login` (`clientType: "WEB_ADMIN"`) dengan cookie
+  refresh token `HttpOnly` (`credentials: "include"`), tanpa menyimpan refresh token atau password
+  di `LocalStorage`.
+- Hanya akun **`OWNER`** yang diizinkan mengakses panel admin (ditegakkan oleh backend RBAC dan
+  route guard Vue Router). Akun `OWNER` pertama dibuat lewat CLI `npm run bootstrap:owner` di
+  `apps/api`.
+- Pemformatan tanggal & filter laporan mengikuti zona waktu **`Asia/Makassar` (WITA)**.
 
 ## Rute
 
-| Pelanggan                  | Admin                    |
-| -------------------------- | ------------------------ |
-| `/` Beranda                | `/admin/login` Login     |
-| `/katalog` Katalog         | `/admin/dashboard`       |
-| `/produk/:id` Detail       | `/admin/produk`          |
-| `/keranjang` Keranjang     | `/admin/pesanan`         |
-| `/pemesanan` Checkout      | `/admin` → redirect      |
-| `/tentang-kami` Tentang    |                          |
-| `*` Halaman 404            |                          |
+| Pelanggan                  | Admin Owner (`/admin/*`)                   |
+| -------------------------- | ------------------------------------------ |
+| `/` Beranda                | `/admin/login` Login Owner                 |
+| `/katalog` Katalog         | `/admin/dashboard` Ringkasan Operasional   |
+| `/produk/:id` Detail       | `/admin/produk` Produk, Satuan & Foto      |
+| `/keranjang` Keranjang     | `/admin/inventaris` Stok, Pecah Kemasan & Opname |
+| `/pemesanan` Checkout      | `/admin/pembelian` Pembelian & Barang Masuk |
+| `/tentang-kami` Tentang    | `/admin/pesanan` Pesanan Website & Pembayaran |
+| `*` Halaman 404            | `/admin/transaksi-pos` Riwayat POS & Retur |
+|                            | `/admin/laporan` Laporan & Valuasi (7 Tab) |
+|                            | `/admin/audit-log` Audit Log (Read-Only)   |
+|                            | `/admin/pengguna-perangkat` Kasir & Perangkat POS |
+|                            | `/admin/pengaturan` Profil Toko, Kuota & PIN Owner |
 
 ## Fitur
 

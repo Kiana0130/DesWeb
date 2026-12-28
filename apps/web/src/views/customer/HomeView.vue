@@ -1,16 +1,31 @@
 <script setup>
-import { ArrowRight } from '@lucide/vue'
+import { onMounted } from 'vue'
+import { ArrowRight, RefreshCw } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 
+import BaseButton from '@/components/common/BaseButton.vue'
+import InfoBanner from '@/components/common/InfoBanner.vue'
 import CategoryCard from '@/components/customer/CategoryCard.vue'
 import HeroSection from '@/components/customer/HeroSection.vue'
 import ProductGrid from '@/components/customer/ProductGrid.vue'
 import WholesaleBanner from '@/components/customer/WholesaleBanner.vue'
-import { CATEGORIES } from '@/data/categories'
-import { STORE_PROFILE } from '@/data/store'
 import { useProductStore } from '@/stores/products'
+import { useStoreProfileStore } from '@/stores/storeProfile'
 
 const productStore = useProductStore()
+const storeProfileStore = useStoreProfileStore()
+
+async function loadHome() {
+  await Promise.all([
+    storeProfileStore.fetchProfile(),
+    productStore.fetchCategories(),
+    productStore.fetchFeaturedProducts({ limit: 8 }),
+  ])
+}
+
+onMounted(() => {
+  loadHome()
+})
 </script>
 
 <template>
@@ -36,9 +51,50 @@ const productStore = useProductStore()
         </p>
       </div>
 
-      <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <CategoryCard v-for="category in CATEGORIES" :key="category.id" :category="category" />
+      <InfoBanner
+        v-if="productStore.categoriesError"
+        class="mt-5"
+        variant="error"
+        title="Gagal memuat kategori"
+        :description="productStore.categoriesError"
+      >
+        <BaseButton
+          class="mt-2"
+          variant="outline"
+          size="sm"
+          @click="productStore.fetchCategories({ force: true })"
+        >
+          <template #icon-left>
+            <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+          </template>
+          Coba lagi
+        </BaseButton>
+      </InfoBanner>
+
+      <div
+        v-else-if="productStore.categoriesLoading && productStore.categories.length === 0"
+        class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+        aria-label="Memuat kategori"
+      >
+        <div
+          v-for="n in 6"
+          :key="n"
+          class="h-24 animate-pulse rounded-card border border-line bg-white p-4"
+        />
       </div>
+
+      <div
+        v-else-if="productStore.categories.length > 0"
+        class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <CategoryCard
+          v-for="category in productStore.categories"
+          :key="category.id"
+          :category="category"
+        />
+      </div>
+
+      <p v-else class="mt-5 text-sm text-muted">Belum ada kategori aktif yang ditampilkan.</p>
     </section>
 
     <section
@@ -68,10 +124,42 @@ const productStore = useProductStore()
       </div>
 
       <div class="mt-5">
+        <InfoBanner
+          v-if="productStore.featuredError"
+          variant="error"
+          title="Gagal memuat produk unggulan"
+          :description="productStore.featuredError"
+        >
+          <BaseButton
+            class="mt-2"
+            variant="outline"
+            size="sm"
+            @click="productStore.fetchFeaturedProducts({ limit: 8 })"
+          >
+            <template #icon-left>
+              <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+            </template>
+            Coba lagi
+          </BaseButton>
+        </InfoBanner>
+
+        <div
+          v-else-if="productStore.featuredLoading && productStore.featuredProducts.length === 0"
+          class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
+          aria-label="Memuat produk unggulan"
+        >
+          <div
+            v-for="n in 4"
+            :key="n"
+            class="h-72 animate-pulse rounded-card border border-line bg-white p-3"
+          />
+        </div>
+
         <ProductGrid
+          v-else
           :products="productStore.featuredProducts"
           empty-title="Belum ada produk unggulan"
-          empty-description="Produk unggulan akan tampil di sini setelah ditambahkan admin."
+          empty-description="Produk unggulan akan tampil di sini setelah diaktifkan oleh pemilik toko."
         />
       </div>
     </section>
@@ -88,14 +176,14 @@ const productStore = useProductStore()
         class="flex flex-col items-center gap-4 rounded-panel bg-white px-6 py-8 text-center ring-1 ring-line sm:py-10"
       >
         <span class="text-[11px] font-bold tracking-[0.16em] text-forest-700 uppercase sm:text-xs">
-          {{ STORE_PROFILE.type }}
+          {{ storeProfileStore.profile.type }}
         </span>
         <h2 id="cta-heading" class="text-xl font-extrabold tracking-tight text-ink sm:text-2xl">
-          Mulai belanja di Cahaya Maspul
+          Mulai belanja di {{ storeProfileStore.storeName }}
         </h2>
         <p class="max-w-xl text-sm leading-relaxed text-muted sm:text-[15px]">
-          {{ STORE_PROFILE.tagline }}. Lihat seluruh produk yang tersedia, lalu pilih sesuai
-          kebutuhan Anda.
+          {{ storeProfileStore.profile.tagline }}. Lihat seluruh produk yang tersedia, lalu pilih
+          satuan dan jumlah sesuai kebutuhan Anda.
         </p>
         <RouterLink
           to="/katalog"

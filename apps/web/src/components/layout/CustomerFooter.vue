@@ -1,11 +1,18 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import AppLogo from '@/components/common/AppLogo.vue'
-import { STORE_PROFILE } from '@/data/store'
+import { useStoreProfileStore } from '@/stores/storeProfile'
+
+const storeProfileStore = useStoreProfileStore()
+
+onMounted(() => {
+  storeProfileStore.fetchProfile()
+})
 
 const year = computed(() => new Date().getFullYear())
+const profile = computed(() => storeProfileStore.profile)
 
 const storeLinks = [
   { label: 'Beranda', to: '/' },
@@ -15,9 +22,9 @@ const storeLinks = [
 ]
 
 const infoItems = computed(() => [
-  { key: 'address', label: 'Alamat', value: STORE_PROFILE.address },
-  { key: 'phone', label: 'Telepon', value: STORE_PROFILE.phone },
-  { key: 'openingHours', label: 'Jam buka', value: STORE_PROFILE.openingHours },
+  { key: 'address', label: 'Alamat', value: profile.value.address },
+  { key: 'phone', label: 'Telepon', value: profile.value.phone },
+  { key: 'openingHours', label: 'Jam buka', value: profile.value.openingHours },
 ])
 </script>
 
@@ -29,8 +36,8 @@ const infoItems = computed(() => [
       <div>
         <AppLogo to="/" size="md" :show-tagline="true" />
         <p class="mt-4 max-w-sm text-sm leading-relaxed text-muted">
-          {{ STORE_PROFILE.name }} melayani kebutuhan {{ STORE_PROFILE.type.toLowerCase() }} untuk
-          keluarga dan usaha — {{ STORE_PROFILE.tagline.toLowerCase() }}.
+          {{ profile.storeName }} melayani kebutuhan {{ profile.type.toLowerCase() }} untuk keluarga
+          dan usaha — {{ profile.tagline.toLowerCase() }}.
         </p>
       </div>
 
@@ -60,7 +67,7 @@ const infoItems = computed(() => [
           </div>
         </dl>
         <p class="mt-3 text-xs leading-relaxed text-muted">
-          {{ STORE_PROFILE.dataNotice }}
+          Zona waktu operasional: {{ profile.timezone }} (WITA).
         </p>
       </div>
     </div>
@@ -69,8 +76,8 @@ const infoItems = computed(() => [
       <div
         class="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"
       >
-        <p>© {{ year }} {{ STORE_PROFILE.name }}. {{ STORE_PROFILE.type }}.</p>
-        <p>Proyek akhir · Vue 3 + Tailwind CSS</p>
+        <p>© {{ year }} {{ profile.storeName }}. {{ profile.type }}.</p>
+        <p>Sistem Operasional Toko · Cahaya Maspul</p>
       </div>
     </div>
   </footer>

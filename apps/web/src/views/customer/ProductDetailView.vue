@@ -1,29 +1,37 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { PackageSearch, ShoppingCart } from '@lucide/vue'
+import { PackageSearch, RefreshCw, ShoppingCart } from '@lucide/vue'
 
+import { isApiError, mapApiErrorMessage } from '@/api'
 import BaseButton from '@/components/common/BaseButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import InfoBanner from '@/components/common/InfoBanner.vue'
 import Breadcrumb from '@/components/customer/Breadcrumb.vue'
 import ProductInfo from '@/components/customer/ProductInfo.vue'
 import RelatedProducts from '@/components/customer/RelatedProducts.vue'
 import { formatRupiah } from '@/composables/useFormatRupiah'
 import { useToast } from '@/composables/useToast'
-import { STORE_PROFILE } from '@/data/store'
 import { useCartStore } from '@/stores/cart'
 import { useProductStore } from '@/stores/products'
+import { useStoreProfileStore } from '@/stores/storeProfile'
+import { computeLineSubtotalIdr, formatQty } from '@/utils/decimal'
 
 const route = useRoute()
 const productStore = useProductStore()
 const cartStore = useCartStore()
+const storeProfileStore = useStoreProfileStore()
 const toast = useToast()
 
+const product = ref(null)
+const loading = ref(true)
+const notFound = ref(false)
+const loadError = ref('')
+const selectedUnitId = ref('')
 const qty = ref(1)
 const footerVisible = ref(false)
 let footerObserver = null
 
-// Sembunyikan sticky action bar saat footer terlihat agar tidak menutupi footer.
 onMounted(() => {
   if (typeof window === 'undefined' || typeof document === 'undefined') return
   if (!('IntersectionObserver' in window)) return
@@ -40,19 +48,21 @@ onBeforeUnmount(() => {
   footerObserver = null
 })
 
-const productId = computed(() => String(route.params.id ?? ''))
-const storedProduct = computed(() => productStore.getProductById(productId.value))
-const product = computed(() =>
-  storedProduct.value && storedProduct.value.isActive ? storedProduct.value : null,
-)
-const outOfStock = computed(() => !product.value || product.value.stock <= 0)
+const idOrSlug = computed(() => String(route.params.id ?? ''))
 
-const packLabel = computed(() => {
-  const firstWord = String(product.value?.unit ?? '')
-    .trim()
-    .split(/\s+/)[0]
-  return firstWord ? firstWord.toLowerCase() : 'unit'
+const activeUnit = computed(() => {
+  const units = product.value?.units ?? []
+  return (
+    units.find((u) => u.id === selectedUnitId.value) ??
+    product.value?.defaultUnit ??
+    units[0] ??
+    null
+  )
 })
+
+const outOfStock = computed(
+  () => !activeUnit.value || !activeUnit.value.inStock || activeUnit.value.maxOrderQty <= 0,
+)
 
 const breadcrumbItems = computed(() => [
   { label: 'Beranda', to: '/' },
@@ -60,95 +70,84 @@ const breadcrumbItems = computed(() => [
   { label: product.value ? product.value.name : 'Produk' },
 ])
 
-const emptyTitle = computed(() =>
-  storedProduct.value ? 'Produk tidak tersedia' : 'Produk tidak ditemukan',
-)
-const emptyDescription = computed(() =>
-  storedProduct.value
-    ? 'Produk ini sedang tidak dijual. Silakan lihat produk lain di katalog.'
-    : 'Produk yang Anda cari tidak ada di katalog Cahaya Maspul.',
-)
+async function loadProduct() {
+  const key = idOrSlug.value
+  if (!key) return
 
-const ADD_ERROR_MESSAGES = {
-  OUT_OF_STOCK: {
-    title: 'Stok habis',
-    message: 'Produk ini sedang tidak tersedia untuk dipesan.',
-  },
-  PRODUCT_INACTIVE: {
-    title: 'Produk tidak tersedia',
-    message: 'Produk ini sedang tidak dijual.',
-  },
-  PRODUCT_NOT_FOUND: {
-    title: 'Produk tidak ditemukan',
-    message: 'Produk sudah tidak ada di katalog.',
-  },
-  INVALID_QTY: {
-    title: 'Jumlah tidak valid',
-    message: 'Pilih jumlah minimal 1.',
-  },
+  loading.value = true
+  notFound.value = false
+  loadError.value = ''
+
+  try {
+    const fetched = await productStore.fetchProductDetail(key, { force: true })
+    if (!fetched) {
+      product.value = null
+      notFound.value = true
+      return
+    }
+    product.value = fetched
+    const initialUnit = fetched.defaultUnit ?? fetched.units?.[0] ?? null
+    selectedUnitId.value = initialUnit?.id ?? ''
+    qty.value = initialUnit?.allowFractionalQty ? 1 : 1
+    if (typeof document !== 'undefined') {
+      document.title = `${fetched.name} · ${storeProfileStore.storeName}`
+    }
+  } catch (err) {
+    product.value = null
+    if (isApiError(err) && err.status === 404) {
+      notFound.value = true
+    } else {
+      loadError.value = mapApiErrorMessage(err, 'Gagal memuat detail produk.')
+    }
+  } finally {
+    loading.value = false
+  }
 }
 
-// Reset kuantitas saat berpindah produk / produk berubah.
-watch(
-  () => product.value?.id,
-  () => {
-    qty.value = 1
-  },
-)
+watch(idOrSlug, () => {
+  loadProduct()
+}, { immediate: true })
 
-// Judul halaman mengikuti nama produk yang sedang dibuka.
-watch(
-  product,
-  (current) => {
-    if (typeof document === 'undefined') return
-    if (current) document.title = `${current.name} · ${STORE_PROFILE.name}`
-  },
-  { immediate: true },
-)
-
-// Jaga kuantitas tetap valid ketika stok berubah (mis. diubah admin).
-watch(
-  () => product.value?.stock,
-  (stock) => {
-    if (!product.value) return
-    const max = Math.max(1, stock ?? 0)
-    if (qty.value > max) qty.value = max
-    if (qty.value < 1) qty.value = 1
-  },
-)
+watch(selectedUnitId, () => {
+  const unit = activeUnit.value
+  if (!unit) return
+  qty.value = unit.allowFractionalQty ? Math.min(1, unit.maxOrderQty || 1) : 1
+})
 
 function handleAdd(quantity) {
   const current = product.value
-  if (!current) return
+  const unit = activeUnit.value
+  if (!current || !unit) return
 
-  const requestedQty = Number.isInteger(quantity) && quantity > 0 ? quantity : qty.value
-  const result = cartStore.addToCart(current.id, requestedQty)
+  const requestedQty = Number(quantity) > 0 ? Number(quantity) : qty.value
+  const result = cartStore.addToCart(current, unit, requestedQty)
 
   if (result.success) {
     toast.success(
       'Ditambahkan ke keranjang',
-      `${current.name} × ${requestedQty} berhasil masuk keranjang.`,
+      `${current.name} (${unit.name}) × ${formatQty(requestedQty)} berhasil masuk keranjang.`,
     )
     return
   }
 
   if (result.reason === 'INSUFFICIENT_STOCK') {
-    const available = result.availableStock ?? current.stock
+    const available = result.availableStock ?? unit.maxOrderQty
     const inCart = result.currentQty ?? 0
     toast.error(
       'Stok tidak cukup',
       inCart > 0
-        ? `Stok tersedia ${available}. Di keranjang sudah ada ${inCart} — sisa yang bisa ditambahkan ${Math.max(0, available - inCart)}.`
-        : `Stok tersedia hanya ${available}.`,
+        ? `Stok tersedia ${formatQty(available)} ${unit.unitSymbol}. Di keranjang sudah ada ${formatQty(inCart)}.`
+        : `Stok tersedia hanya ${formatQty(available)} ${unit.unitSymbol}.`,
     )
     return
   }
 
-  const fallback = ADD_ERROR_MESSAGES[result.reason] ?? {
-    title: 'Gagal menambahkan',
-    message: 'Produk belum bisa ditambahkan ke keranjang.',
+  if (result.reason === 'FRACTIONAL_NOT_ALLOWED') {
+    toast.error('Jumlah harus bilangan bulat', `Satuan ${unit.name} tidak mendukung kuantitas pecahan.`)
+    return
   }
-  toast.error(fallback.title, fallback.message)
+
+  toast.error('Gagal menambahkan', 'Produk atau satuan ini sedang tidak tersedia.')
 }
 </script>
 
@@ -157,16 +156,50 @@ function handleAdd(quantity) {
     <section class="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-6 sm:pt-8 lg:px-8">
       <Breadcrumb :items="breadcrumbItems" />
 
-      <div v-if="product" class="mt-5">
-        <ProductInfo v-model:qty="qty" :product="product" @add="handleAdd" />
+      <div v-if="loading" class="mt-6 grid gap-6 lg:grid-cols-2 lg:gap-10" aria-label="Memuat produk">
+        <div class="aspect-square animate-pulse rounded-3xl border border-line bg-white" />
+        <div class="space-y-4">
+          <div class="h-6 w-32 animate-pulse rounded bg-mint-100" />
+          <div class="h-10 w-3/4 animate-pulse rounded bg-line" />
+          <div class="h-8 w-40 animate-pulse rounded bg-line" />
+          <div class="h-32 animate-pulse rounded-2xl bg-white border border-line" />
+        </div>
+      </div>
+
+      <InfoBanner
+        v-else-if="loadError"
+        class="mt-6"
+        variant="error"
+        title="Gagal memuat detail produk"
+        :description="loadError"
+      >
+        <BaseButton class="mt-2" variant="outline" size="sm" @click="loadProduct">
+          <template #icon-left>
+            <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+          </template>
+          Coba lagi
+        </BaseButton>
+      </InfoBanner>
+
+      <div v-else-if="product" class="mt-5">
+        <ProductInfo
+          v-model:selected-unit-id="selectedUnitId"
+          v-model:qty="qty"
+          :product="product"
+          @add="handleAdd"
+        />
 
         <div class="mt-12 sm:mt-14">
           <RelatedProducts :product="product" />
         </div>
       </div>
 
-      <div v-else class="mt-8">
-        <EmptyState :title="emptyTitle" :description="emptyDescription" :icon="PackageSearch">
+      <div v-else-if="notFound" class="mt-8">
+        <EmptyState
+          title="Produk tidak ditemukan"
+          description="Produk yang Anda cari tidak tersedia atau sedang tidak aktif di katalog."
+          :icon="PackageSearch"
+        >
           <template #action>
             <RouterLink
               to="/katalog"
@@ -179,9 +212,9 @@ function handleAdd(quantity) {
       </div>
     </section>
 
-    <!-- Sticky action bar mobile: menempel di bawah viewport, tersembunyi saat footer terlihat. -->
+    <!-- Sticky action bar mobile -->
     <div
-      v-if="product"
+      v-if="product && activeUnit"
       class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(16,24,40,0.08)] backdrop-blur transition-transform duration-200 md:hidden"
       :class="footerVisible ? 'pointer-events-none translate-y-full' : 'translate-y-0'"
       :aria-hidden="footerVisible ? 'true' : undefined"
@@ -189,9 +222,11 @@ function handleAdd(quantity) {
     >
       <div class="flex items-center gap-3">
         <div class="min-w-0 shrink-0">
-          <p class="text-[11px] text-muted">Total · {{ qty }} {{ packLabel }}</p>
+          <p class="text-[11px] text-muted">
+            Total · {{ formatQty(qty) }} {{ activeUnit.unitSymbol }}
+          </p>
           <p class="text-sm font-extrabold text-ink tabular-nums">
-            {{ formatRupiah(product.price * qty) }}
+            {{ formatRupiah(computeLineSubtotalIdr(activeUnit.sellPrice, qty)) }}
           </p>
         </div>
 

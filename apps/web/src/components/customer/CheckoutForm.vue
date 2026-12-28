@@ -1,5 +1,7 @@
 <script setup>
+import { computed } from 'vue'
 import FormField from '@/components/common/FormField.vue'
+import { useStoreProfileStore } from '@/stores/storeProfile'
 
 defineProps({
   customerName: { type: String, default: '' },
@@ -16,6 +18,14 @@ const emit = defineEmits([
   'update:pickupTime',
   'update:note',
 ])
+
+const storeProfileStore = useStoreProfileStore()
+
+const pickupHint = computed(() =>
+  storeProfileStore.profile.openingHours
+    ? `Jam buka toko: ${storeProfileStore.profile.openingHours} (${storeProfileStore.timezone}).`
+    : 'Tulis perkiraan waktu pengambilan, mis. Hari ini, 16.00 WITA.',
+)
 
 const inputClass =
   'h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink transition-colors placeholder:text-muted/80 focus:border-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:bg-surface disabled:text-muted'
@@ -79,7 +89,7 @@ const inputClass =
         id="checkout-pickup"
         label="Waktu Ambil (opsional)"
         :error="errors.pickupTime || ''"
-        hint="Tulis preferensi secara bebas, mis. Hari ini, 16.00. Jam buka toko belum dikonfigurasi."
+        :hint="pickupHint"
         class="sm:col-span-2"
       >
         <template #default="{ describedBy }">
@@ -90,7 +100,7 @@ const inputClass =
             name="pickupTime"
             :disabled="disabled"
             :aria-describedby="describedBy"
-            placeholder="Contoh: Hari ini, 16.00"
+            placeholder="Contoh: Hari ini, 16.00 WITA"
             :class="inputClass"
             @input="emit('update:pickupTime', $event.target.value)"
           />
@@ -111,7 +121,7 @@ const inputClass =
             rows="3"
             :disabled="disabled"
             :aria-describedby="describedBy"
-            placeholder="Contoh: Mohon disiapkan setelah pukul 16.00."
+            placeholder="Contoh: Mohon disiapkan setelah pukul 16.00 WITA."
             :class="[inputClass, 'h-auto resize-y py-2.5 leading-relaxed']"
             @input="emit('update:note', $event.target.value)"
           />
@@ -121,8 +131,8 @@ const inputClass =
 
     <p class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-muted">
       <span class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" aria-hidden="true" />
-      Data Anda hanya digunakan untuk menghubungi dan mengonfirmasi pesanan di aplikasi demonstrasi
-      ini. Pengambilan dilakukan di toko; alamat pengiriman tidak diperlukan.
+      Pesanan diambil langsung di toko {{ storeProfileStore.storeName }}. Data kontak digunakan
+      untuk konfirmasi kesiapan barang.
     </p>
   </div>
 </template>

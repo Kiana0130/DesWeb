@@ -4,30 +4,31 @@ import { RouterLink } from 'vue-router'
 
 import ProductImage from '@/components/common/ProductImage.vue'
 import { formatRupiah } from '@/composables/useFormatRupiah'
-import { getCategoryName } from '@/data/categories'
 
 const props = defineProps({
   product: { type: Object, required: true },
 })
 
-const outOfStock = computed(() => props.product.stock <= 0)
+const outOfStock = computed(() => !props.product.anyInStock && !props.product.inStock)
 const hasPromo = computed(
   () =>
     typeof props.product.originalPrice === 'number' &&
     props.product.originalPrice > props.product.price,
 )
-const categoryName = computed(() => getCategoryName(props.product.categoryId))
+const categoryName = computed(() => props.product.categoryName || props.product.category?.name || 'Umum')
+const extraUnitsCount = computed(() => Math.max(0, (props.product.units?.length ?? 1) - 1))
+const productRoute = computed(() => `/produk/${props.product.slug || props.product.id}`)
 </script>
 
 <template>
   <RouterLink
-    :to="`/produk/${product.id}`"
+    :to="productRoute"
     class="group flex h-full flex-col overflow-hidden rounded-card border border-line bg-white shadow-card transition-all duration-150 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
     :aria-label="`Lihat detail ${product.name}`"
   >
     <span class="relative block p-2 sm:p-2.5">
       <ProductImage
-        :src="product.image"
+        :src="product.imageUrl || product.image"
         :alt="`Foto ${product.name}`"
         ratio="square"
         rounded="xl"
@@ -56,7 +57,15 @@ const categoryName = computed(() => getCategoryName(props.product.categoryId))
         {{ product.name }}
       </span>
 
-      <span class="mt-0.5 text-xs text-muted">{{ product.unit }}</span>
+      <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+        <span>{{ product.unit || 'Satuan standar' }}</span>
+        <span
+          v-if="extraUnitsCount > 0"
+          class="rounded-pill bg-mint-100 px-2 py-0.5 text-[10px] font-bold text-forest-700"
+        >
+          +{{ extraUnitsCount }} satuan
+        </span>
+      </span>
 
       <span class="mt-auto block pt-3">
         <span class="block text-base font-extrabold text-ink sm:text-lg">

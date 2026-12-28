@@ -8,20 +8,31 @@ import BaseModal from '@/components/common/BaseModal.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { formatRupiah } from '@/composables/useFormatRupiah'
 import { buildOrderWhatsAppUrl } from '@/composables/useWhatsApp'
+import { useStoreProfileStore } from '@/stores/storeProfile'
+import { formatDateTimeWita } from '@/utils/date'
+import { formatQty } from '@/utils/decimal'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
-  /** Objek pesanan hasil `orderStore.createOrder()`. */
-  order: { type: Object, default: null },
+  /** Respons server `{ order, items }` dari `POST /api/v1/public/web-orders`. */
+  orderResult: { type: Object, default: null },
 })
 
 const emit = defineEmits(['update:modelValue'])
 
 const router = useRouter()
+const storeProfileStore = useStoreProfileStore()
+
+const order = computed(() => props.orderResult?.order ?? null)
+const items = computed(() => props.orderResult?.items ?? [])
 
 const whatsappUrl = computed(() => {
-  if (!props.order) return null
-  return buildOrderWhatsAppUrl(props.order)
+  if (!props.orderResult || !storeProfileStore.profile.whatsapp) return null
+  return buildOrderWhatsAppUrl(
+    props.orderResult,
+    storeProfileStore.profile.whatsapp,
+    storeProfileStore.storeName,
+  )
 })
 
 function close() {
@@ -38,7 +49,7 @@ function goHome() {
   <BaseModal
     :model-value="props.modelValue"
     title="Pesanan Berhasil Dibuat"
-    size="md"
+    size="lg"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <template v-if="order">
@@ -51,7 +62,7 @@ function goHome() {
         </span>
         <p class="mt-3 text-sm text-muted">Terima kasih, {{ order.customerName }}.</p>
         <p class="mt-1 text-lg font-extrabold tracking-tight text-ink">
-          Pesanan Anda sudah tercatat di aplikasi.
+          Pesanan Anda telah diterima server toko.
         </p>
       </div>
 
@@ -60,49 +71,71 @@ function goHome() {
         data-testid="success-details"
       >
         <div class="flex items-center justify-between gap-3 py-3">
-          <dt class="text-muted">ID Pesanan</dt>
-          <dd class="font-extrabold text-ink" data-testid="success-order-id">{{ order.id }}</dd>
-        </div>
-        <div class="flex items-center justify-between gap-3 py-3">
-          <dt class="text-muted">Nama pemesan</dt>
-          <dd class="font-semibold text-ink">{{ order.customerName }}</dd>
-        </div>
-        <div class="flex items-center justify-between gap-3 py-3">
-          <dt class="text-muted">Jumlah item</dt>
-          <dd class="font-semibold text-ink tabular-nums">
-            {{ order.items.reduce((sum, item) => sum + item.qty, 0) }} barang
+          <dt class="text-muted">Nomor Pesanan</dt>
+          <dd class="font-mono font-extrabold text-ink" data-testid="success-order-number">
+            {{ order.orderNumber }}
           </dd>
         </div>
         <div class="flex items-center justify-between gap-3 py-3">
-          <dt class="text-muted">Total</dt>
-          <dd class="font-extrabold text-ink tabular-nums" data-testid="success-total">
-            {{ formatRupiah(order.total) }}
-          </dd>
+          <dt class="text-muted">Waktu Pesanan</dt>
+          <dd class="font-semibold text-ink">{{ formatDateTimeWita(order.createdAt) }}</dd>
         </div>
         <div class="flex items-center justify-between gap-3 py-3">
-          <dt class="text-muted">Status</dt>
-          <dd><StatusBadge :status="order.status" /></dd>
+          <dt class="text-muted">Status Pesanan</dt>
+          <dd><StatusBadge :status="order.orderStatus" kind="order" /></dd>
         </div>
-        <div v-if="order.pickupTime" class="flex items-center justify-between gap-3 py-3">
-          <dt class="text-muted">Waktu ambil</dt>
-          <dd class="text-right font-semibold text-ink">{{ order.pickupTime }}</dd>
+        <div class="flex items-center justify-between gap-3 py-3">
+          <dt class="text-muted">Status Pembayaran</dt>
+          <dd><StatusBadge :status="order.paymentStatus" kind="payment" /></dd>
+        </div>
+        <div v-if="order.pickupTimeNote" class="flex items-center justify-between gap-3 py-3">
+          <dt class="text-muted">Perkiraan Ambil</dt>
+          <dd class="text-right font-semibold text-ink">{{ order.pickupTimeNote }}</dd>
+        </div>
+        <div class="flex items-center justify-between gap-3 py-3">
+          <dt class="font-semibold text-ink-soft">Total Pesanan</dt>
+          <dd class="text-base font-extrabold text-ink tabular-nums" data-testid="success-total">
+            {{ formatRupiah(order.totalAmount) }}
+          </dd>
         </div>
       </dl>
 
-      <p class="mt-4 text-xs leading-relaxed text-muted">
-        Data pesanan disimpan di penyimpanan lokal browser sebagai demonstrasi frontend. Pesanan
-        belum dikirim ke server atau admin toko; admin dapat melihat dan memprosesnya melalui panel
-        admin di perangkat yang sama.
-      </p>
+      <div class="mt-4">
+        <p class="text-xs font-bold tracking-wide text-muted uppercase">Ringkasan Item</p>
+        <ul class="mt-2 divide-y divide-line rounded-2xl border border-line bg-white px-4 text-sm">
+          <li
+            v-for="item in items"
+            :key="item.id"
+            class="flex items-start justify-between gap-3 py-2.5"
+          >
+            <div class="min-w-0">
+              <p class="font-semibold text-ink">{{ item.productNameSnapshot }}</p>
+              <p class="text-xs text-muted">
+                {{ formatQty(item.qty) }} {{ item.unitNameSnapshot }} ×
+                {{ formatRupiah(item.unitPriceSnapshot) }}
+              </p>
+            </div>
+            <p class="shrink-0 font-bold text-ink tabular-nums">
+              {{ formatRupiah(item.lineSubtotal) }}
+            </p>
+          </li>
+        </ul>
+      </div>
 
-      <p
-        v-if="!whatsappUrl"
-        class="mt-3 rounded-xl bg-mint-100 px-3 py-2.5 text-xs leading-relaxed text-forest-700"
-        data-testid="wa-not-configured"
-      >
-        Nomor WhatsApp toko belum dikonfigurasi, jadi konfirmasi lewat WhatsApp belum tersedia.
-        Simpan ID pesanan ini untuk ditunjukkan saat pengambilan.
-      </p>
+      <div class="mt-4 rounded-xl bg-mint-50 px-3.5 py-3 text-xs leading-relaxed text-forest-700">
+        <p class="font-bold">Informasi Pengambilan</p>
+        <p class="mt-1">
+          Simpan nomor pesanan <strong class="font-mono">{{ order.orderNumber }}</strong> untuk
+          ditunjukkan saat pengambilan di {{ storeProfileStore.storeName }}. Stok baru akan
+          dicadangkan ketika pemilik toko mengonfirmasi pesanan ke status <strong>Diproses</strong>.
+        </p>
+        <p v-if="storeProfileStore.profile.address" class="mt-1">
+          Alamat: {{ storeProfileStore.profile.address }}
+          <template v-if="storeProfileStore.profile.openingHours">
+            · Jam buka: {{ storeProfileStore.profile.openingHours }}
+          </template>
+        </p>
+      </div>
 
       <a
         v-if="whatsappUrl"
@@ -113,8 +146,16 @@ function goHome() {
         data-testid="success-wa-link"
       >
         <MessageCircle class="h-4 w-4" :stroke-width="1.9" aria-hidden="true" />
-        Kirim Ringkasan ke WhatsApp
+        Kirim Ringkasan ke WhatsApp Toko
       </a>
+      <p
+        v-else
+        class="mt-3 text-xs leading-relaxed text-muted"
+        data-testid="wa-not-configured"
+      >
+        Nomor WhatsApp resmi toko belum dikonfigurasi. Anda tetap dapat menunjukkan nomor pesanan di
+        atas secara langsung di toko.
+      </p>
     </template>
 
     <template #footer>
