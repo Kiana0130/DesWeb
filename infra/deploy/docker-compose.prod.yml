@@ -1,0 +1,175 @@
+name: cahaya-maspul-prod
+
+# ==============================================================================
+# Cahaya Maspul — Production Docker Compose (Skema A: VPS NVMe 1 vCPU / 1 GB RAM)
+# ==============================================================================
+# Jalankan dari root repository:
+#   docker compose --env-file infra/deploy/.env.prod -f infra/deploy/docker-compose.prod.yml up -d --build
+#
+# Arsitektur keamanan:
+# - Hanya Caddy (port 80 & 443) yang terekspos ke internet publik.
+# - PostgreSQL 16, MinIO, dan NestJS API hanya berjalan pada jaringan internal Docker.
+# - Total mem_limit disetel ketat agar aman pada VPS 1 GB RAM + 2 GB NVMe swap.
+
+services:
+  postgres:
+    image: postgres:16.16-alpine
+    container_name: cahaya-maspul-prod-postgres
+    restart: unless-stopped
+    mem_limit: 300m
+    memswap_limit: 700m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - wal_buffers=4MB
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - max_connections=40
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB wajib diisi di .env.prod}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER wajib diisi di .env.prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di .env.prod}
+      TZ: Asia/Makassar
+      PGTZ: UTC
+    volumes:
+      - cahaya_maspul_prod_pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  minio:
+    image: ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z
+    container_name: cahaya-maspul-prod-minio
+    restart: unless-stopped
+    mem_limit: 220m
+    memswap_limit: 512m
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?S3_ACCESS_KEY wajib diisi di .env.prod}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?S3_SECRET_KEY wajib diisi di .env.prod}
+      TZ: Asia/Makassar
+    volumes:
+      - cahaya_maspul_prod_minio_data:/data
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /minio/health/live HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r line <&3 && [[ \"$$line\" == *'200 OK'* ]]",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  api:
+    build:
+      context: ../../apps/api
+      dockerfile: ../../infra/deploy/Dockerfile.api
+    container_name: cahaya-maspul-prod-api
+    restart: unless-stopped
+    mem_limit: 320m
+    memswap_limit: 768m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      NODE_OPTIONS: --max-old-space-size=256
+      TZ: Asia/Makassar
+      CORS_ORIGINS: https://${APP_DOMAIN:?APP_DOMAIN wajib diisi di .env.prod}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET wajib diisi minimal 32 karakter acak}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-14}
+      LOGIN_RATE_LIMIT_TTL_SECONDS: ${LOGIN_RATE_LIMIT_TTL_SECONDS:-60}
+      LOGIN_RATE_LIMIT_MAX: ${LOGIN_RATE_LIMIT_MAX:-20}
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: https://${MEDIA_DOMAIN:?MEDIA_DOMAIN wajib diisi di .env.prod}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-cahaya-maspul-media}
+      S3_FORCE_PATH_STYLE: "true"
+      S3_SIGNED_URL_TTL_SECONDS: ${S3_SIGNED_URL_TTL_SECONDS:-900}
+      RETENTION_IDEMPOTENCY_DAYS: ${RETENTION_IDEMPOTENCY_DAYS:-30}
+      RETENTION_REFRESH_TOKENS_DAYS: ${RETENTION_REFRESH_TOKENS_DAYS:-30}
+      RETENTION_APPROVAL_TOKENS_DAYS: ${RETENTION_APPROVAL_TOKENS_DAYS:-30}
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/v1/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+  caddy:
+    image: caddy:2.9.1-alpine
+    container_name: cahaya-maspul-prod-caddy
+    restart: unless-stopped
+    mem_limit: 80m
+    memswap_limit: 192m
+    depends_on:
+      api:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      MEDIA_DOMAIN: ${MEDIA_DOMAIN}
+      S3_BUCKET: ${S3_BUCKET:-cahaya-maspul-media}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL wajib diisi untuk sertifikat SSL Let's Encrypt}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../apps/web/dist:/srv/web:ro
+      - cahaya_maspul_prod_caddy_data:/data
+      - cahaya_maspul_prod_caddy_config:/config
+    networks:
+      - internal
+
+networks:
+  internal:
+    name: cahaya_maspul_prod_internal
+    driver: bridge
+
+volumes:
+  cahaya_maspul_prod_pgdata:
+    name: cahaya_maspul_prod_pgdata
+  cahaya_maspul_prod_minio_data:
+    name: cahaya_maspul_prod_minio_data
+  cahaya_maspul_prod_caddy_data:
+    name: cahaya_maspul_prod_caddy_data
+  cahaya_maspul_prod_caddy_config:
+    name: cahaya_maspul_prod_caddy_config

@@ -1,0 +1,62 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# Website Pelanggan, Panel Admin Owner, dan REST API (/api/v1) pada satu origin HTTPS
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Reverse proxy seluruh REST API ke NestJS
+	handle /api/* {
+		reverse_proxy api:3000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Sajikan Website Vue 3 (hasil build statis apps/web/dist)
+	handle {
+		root * /srv/web
+
+		@assets path /assets/* /images/*
+		header @assets Cache-Control "public, max-age=2592000, immutable"
+
+		@html path / /index.html
+		header @html Cache-Control "no-cache"
+
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Endpoint HTTPS khusus signed URL foto produk (hanya GET/HEAD ke bucket privat)
+{$MEDIA_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	@allowed_media {
+		method GET HEAD
+		path /{$S3_BUCKET}/*
+	}
+
+	handle @allowed_media {
+		reverse_proxy minio:9000 {
+			# Pertahankan Host asli agar validasi AWS SigV4 signed URL cocok 100%
+			header_up Host {http.request.host}
+		}
+	}
+
+	handle {
+		respond "Forbidden" 403
+	}
+}
