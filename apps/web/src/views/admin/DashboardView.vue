@@ -64,7 +64,7 @@ const primaryStats = computed(() => [
   {
     title: 'Stok Menipis / Habis',
     value: stats.value.lowStockCount,
-    description: 'Stock pool pada/di bawah batas minimum.',
+    description: 'Barang pada/di bawah batas minimum.',
     icon: AlertTriangle,
     variant: stats.value.lowStockCount > 0 ? 'rose' : 'mint',
   },
@@ -98,7 +98,7 @@ const secondaryStats = computed(() => [
   {
     title: 'Sedang Diproses',
     value: stats.value.processingOrdersCount,
-    description: 'Stok sedang direservasi.',
+    description: 'Stok ditahan untuk pesanan ini.',
     icon: Hourglass,
     variant: 'sky',
   },
@@ -261,11 +261,37 @@ onMounted(() => {
       </div>
     </section>
 
-    <InfoBanner
-      variant="info"
-      title="Laporan Penjualan & Laba Lanjutan (Fase 6)"
-      description="Agregasi omzet harian, laba kotor MWA, valuasi persediaan, dan audit log lintas kanal dijadwalkan pada Fase 6 sesuai roadmap. Angka di atas adalah data operasional aktual dari endpoint backend yang tersedia."
-    />
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-mint-50 px-5 py-4">
+      <div class="min-w-0">
+        <p class="text-sm font-extrabold text-forest-900">
+          Baru mulai pakai aplikasi? Atau mau cek harga cepat di meja kasir?
+        </p>
+        <p class="mt-0.5 text-xs text-forest-700">
+          Buka Cek Harga Cepat untuk ketik nama barang &amp; ubah harga 1 klik, atau lihat Laporan
+          Omzet &amp; Laba Kotor harian.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <RouterLink
+          to="/admin/cek-harga"
+          class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-forest-700 px-3.5 text-xs font-bold text-white hover:bg-forest-600"
+        >
+          Cek Harga &amp; Kulakan
+        </RouterLink>
+        <RouterLink
+          to="/admin/laporan"
+          class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-forest-300 bg-white px-3.5 text-xs font-bold text-forest-800 hover:bg-mint-100"
+        >
+          Buka Laporan Laba
+        </RouterLink>
+        <RouterLink
+          to="/admin/panduan"
+          class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 text-xs font-semibold text-ink-soft hover:bg-surface"
+        >
+          Panduan Pemakaian
+        </RouterLink>
+      </div>
+    </div>
 
     <div class="grid items-start gap-5 lg:grid-cols-3">
       <div class="min-w-0 space-y-6 lg:col-span-2">
@@ -318,7 +344,7 @@ onMounted(() => {
                 Peringatan Stok Menipis
               </h2>
               <p class="mt-0.5 text-sm text-muted">
-                Pool dengan stok tersedia pada atau di bawah batas minimum.
+                Barang dengan sisa stok pada atau di bawah batas minimum.
               </p>
             </div>
             <RouterLink
@@ -360,7 +386,7 @@ onMounted(() => {
           <EmptyState
             v-else
             title="Stok aman"
-            description="Tidak ada stock pool aktif yang berada di bawah batas minimum."
+            description="Semua stok barang aktif masih di atas batas minimum."
             :icon="PackageCheck"
             compact
           />

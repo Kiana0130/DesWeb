@@ -10,7 +10,10 @@ import '../../receipt/presentation/receipt_screen.dart';
 import '../data/sales_history_repository.dart';
 
 class SalesHistoryScreen extends StatefulWidget {
-  const SalesHistoryScreen({super.key});
+  const SalesHistoryScreen({super.key, this.refreshTrigger});
+
+  /// Naikkan nilai notifier ini untuk memuat ulang riwayat secara otomatis (mis. saat pindah tab).
+  final ValueNotifier<int>? refreshTrigger;
 
   @override
   State<SalesHistoryScreen> createState() => _SalesHistoryScreenState();
@@ -26,6 +29,27 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
   @override
   void initState() {
     super.initState();
+    widget.refreshTrigger?.addListener(_onRefreshTriggered);
+    _load(reset: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant SalesHistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTrigger != widget.refreshTrigger) {
+      oldWidget.refreshTrigger?.removeListener(_onRefreshTriggered);
+      widget.refreshTrigger?.addListener(_onRefreshTriggered);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.refreshTrigger?.removeListener(_onRefreshTriggered);
+    super.dispose();
+  }
+
+  void _onRefreshTriggered() {
+    if (!mounted || _loading) return;
     _load(reset: true);
   }
 
@@ -95,10 +119,36 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
     }
 
     if (_sales.isEmpty) {
-      return const Center(
-        child: Text(
-          'Belum ada transaksi POS tercatat.',
-          style: TextStyle(color: AppColors.muted),
+      return RefreshIndicator(
+        onRefresh: () => _load(reset: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(24),
+          children: [
+            const SizedBox(height: 80),
+            const Icon(Icons.receipt_long_outlined, size: 48, color: AppColors.muted),
+            const SizedBox(height: 12),
+            const Text(
+              'Belum ada transaksi POS tercatat.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Transaksi yang selesai dibayar di kasir akan muncul otomatis di sini.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: OutlinedButton.icon(
+                key: const Key('history-refresh-empty-btn'),
+                onPressed: () => _load(reset: true),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('Muat Ulang Riwayat'),
+              ),
+            ),
+          ],
         ),
       );
     }

@@ -33,6 +33,7 @@ class PosHomeScreen extends StatefulWidget {
 
 class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserver {
   int _tabIndex = 0;
+  final ValueNotifier<int> _historyRefreshTrigger = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -50,6 +51,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _historyRefreshTrigger.dispose();
     super.dispose();
   }
 
@@ -215,7 +217,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
                 ),
                 if (hasShoppingTab) const ShoppingListScreen(),
                 const CartScreen(),
-                const SalesHistoryScreen(),
+                SalesHistoryScreen(refreshTrigger: _historyRefreshTrigger),
                 const DeviceSettingsScreen(),
               ],
             ),
@@ -228,6 +230,10 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
           if (idx != _tabIndex) {
             PosHaptics.tap();
             setState(() => _tabIndex = idx);
+            final historyTabIdx = hasShoppingTab ? 3 : 2;
+            if (idx == historyTabIdx) {
+              _historyRefreshTrigger.value += 1;
+            }
           }
         },
         destinations: [

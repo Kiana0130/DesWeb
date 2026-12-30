@@ -121,7 +121,7 @@ function onFractionalInput(event) {
       <p v-if="activeUnit" class="mt-1 text-xs text-muted">
         per {{ activeUnit.name }}
         <span v-if="parseQtyNumber(activeUnit.deductionQty) !== 1">
-          · konversi {{ formatQty(activeUnit.deductionQty) }} satuan dasar stok
+          · isi {{ formatQty(activeUnit.deductionQty) }} per paket
         </span>
       </p>
 

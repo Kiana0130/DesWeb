@@ -86,6 +86,7 @@ export const useProductStore = defineStore('products', () => {
   const featuredProducts = ref([])
   const featuredLoading = ref(false)
   const featuredError = ref('')
+  const featuredIsFallback = ref(false)
 
   const products = ref([])
   const productsLoading = ref(false)
@@ -126,9 +127,19 @@ export const useProductStore = defineStore('products', () => {
   async function fetchFeaturedProducts({ limit = 8 } = {}) {
     featuredLoading.value = true
     featuredError.value = ''
+    featuredIsFallback.value = false
     try {
       const res = await publicApi.getProducts({ featured: true, sort: 'featured', page: 1, limit })
-      const list = Array.isArray(res.data) ? res.data.map(normalizePublicProduct).filter(Boolean) : []
+      let list = Array.isArray(res.data) ? res.data.map(normalizePublicProduct).filter(Boolean) : []
+      if (list.length === 0) {
+        const latestRes = await publicApi.getProducts({ sort: 'newest', page: 1, limit })
+        list = Array.isArray(latestRes.data)
+          ? latestRes.data.map(normalizePublicProduct).filter(Boolean)
+          : []
+        if (list.length > 0) {
+          featuredIsFallback.value = true
+        }
+      }
       featuredProducts.value = list
       for (const item of list) {
         detailCache.value.set(item.id, item)
@@ -253,6 +264,7 @@ export const useProductStore = defineStore('products', () => {
     featuredProducts,
     featuredLoading,
     featuredError,
+    featuredIsFallback,
     products,
     productsLoading,
     productsError,

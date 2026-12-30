@@ -36,7 +36,7 @@ async function loadLogs() {
       limit: filters.limit,
     })
     items.value = res.data || []
-    pagination.value = res.meta?.pagination ?? { page: 1, limit: 25, totalItems: 0, totalPages: 1 }
+    pagination.value = res.pagination ?? res.meta?.pagination ?? { page: 1, limit: 25, totalItems: 0, totalPages: 1 }
   } catch (err) {
     errorMessage.value = mapApiErrorMessage(err, 'Gagal memuat audit log.')
   } finally {
@@ -219,7 +219,8 @@ onMounted(() => {
       :page="pagination.page"
       :total-pages="pagination.totalPages"
       :total-items="pagination.totalItems"
-      @update:page="(p) => { filters.page = p; loadLogs() }"
+      :loading="loading"
+      @change="(p) => { filters.page = p; loadLogs() }"
     />
 
     <!-- Detail Modal -->

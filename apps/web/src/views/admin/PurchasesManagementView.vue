@@ -48,7 +48,7 @@ async function loadData() {
   try {
     const [purRes, prodRes] = await Promise.all([
       inventoryApi.listPurchases(),
-      catalogApi.listProducts({ page: 1, limit: 100 }),
+      catalogApi.listAllProducts({ sort: 'name_asc' }),
     ])
     purchases.value = Array.isArray(purRes.data) ? purRes.data : []
     products.value = Array.isArray(prodRes.data) ? prodRes.data : []
@@ -82,11 +82,33 @@ function openCreate() {
   createOpen.value = true
 }
 
+function recomputeBaseQty(item) {
+  const prod = products.value.find((p) => p.id === item.productId)
+  const unit = prod?.units?.find((u) => u.id === item.productUnitId)
+  const qty = Number(item.qtyReceived) || 0
+  const factor = Number(unit?.deductionQty) || 1
+  if (qty > 0) {
+    item.baseQtyAdded = String(Math.round(qty * factor * 1000) / 1000)
+  }
+}
+
 function onProductChange(item) {
   const prod = products.value.find((p) => p.id === item.productId)
+  const firstUnit = prod?.units?.[0]
   item.stockPoolId = prod?.stockPools?.[0]?.id ?? ''
-  item.productUnitId = prod?.units?.[0]?.id ?? ''
-  item.purchaseUnitLabel = prod?.units?.[0]?.name ?? prod?.stockPools?.[0]?.baseUnit ?? 'pcs'
+  item.productUnitId = firstUnit?.id ?? ''
+  item.purchaseUnitLabel = firstUnit?.name ?? prod?.stockPools?.[0]?.baseUnit ?? 'pcs'
+  recomputeBaseQty(item)
+}
+
+function onUnitChange(item) {
+  const prod = products.value.find((p) => p.id === item.productId)
+  const unit = prod?.units?.find((u) => u.id === item.productUnitId)
+  if (unit) {
+    item.purchaseUnitLabel = unit.name
+    if (unit.stockPoolId) item.stockPoolId = unit.stockPoolId
+  }
+  recomputeBaseQty(item)
 }
 
 function poolsForProduct(productId) {
@@ -118,7 +140,7 @@ async function handleCreate() {
   for (const row of form.items) {
     const cost = Math.trunc(Number(row.lineTotalCost))
     if (!row.productId || !row.stockPoolId || !row.purchaseUnitLabel.trim() || !Number.isInteger(cost) || cost < 0) {
-      formError.value = 'Lengkapi produk, stock pool, label satuan beli, kuantitas, dan biaya baris.'
+      formError.value = 'Lengkapi produk, tujuan stok, satuan beli, jumlah, dan total biaya beli (Rp).'
       return
     }
     itemsPayload.push({
@@ -341,23 +363,44 @@ onMounted(() => {
                 </option>
               </select>
 
-              <select v-model="row.productUnitId" :class="inputClass">
+              <select v-model="row.productUnitId" :class="inputClass" @change="onUnitChange(row)">
                 <option value="">Tanpa tautan satuan</option>
                 <option v-for="u in unitsForProduct(row.productId)" :key="u.id" :value="u.id">
-                  Unit: {{ u.name }}
+                  Unit: {{ u.name }} (isi {{ formatQty(u.deductionQty) }})
                 </option>
               </select>
             </div>
 
-            <div class="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-              <input v-model="row.purchaseUnitLabel" type="text" placeholder="Satuan beli (mis. Dus)" :class="inputClass" />
-              <input v-model="row.qtyReceived" type="number" min="0.001" step="0.001" placeholder="Qty beli" :class="inputClass" />
-              <input v-model="row.baseQtyAdded" type="number" min="0.001" step="0.001" placeholder="Total satuan dasar" :class="inputClass" />
-              <input v-model="row.lineTotalCost" type="number" min="0" step="1" placeholder="Total biaya baris (Rp)" :class="inputClass" />
+            <div class="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto] sm:items-end">
+              <div>
+                <label class="mb-1 block text-[11px] font-semibold text-muted">Satuan Beli</label>
+                <input v-model="row.purchaseUnitLabel" type="text" placeholder="Mis. Dus / Rak" :class="inputClass" />
+              </div>
+              <div>
+                <label class="mb-1 block text-[11px] font-semibold text-muted">Jumlah Beli</label>
+                <input
+                  v-model="row.qtyReceived"
+                  type="number"
+                  min="0.001"
+                  step="0.001"
+                  placeholder="Mis. 5"
+                  :class="inputClass"
+                  @input="recomputeBaseQty(row)"
+                />
+              </div>
+              <div>
+                <label class="mb-1 block text-[11px] font-semibold text-muted">Total Masuk Satuan Terkecil</label>
+                <input v-model="row.baseQtyAdded" type="number" min="0.001" step="0.001" placeholder="Otomatis terhitung" :class="inputClass" />
+              </div>
+              <div>
+                <label class="mb-1 block text-[11px] font-semibold text-muted">Total Harga Beli Agen (Rp)</label>
+                <input v-model="row.lineTotalCost" type="number" min="0" step="1" placeholder="Mis. 250000" :class="inputClass" />
+              </div>
               <button
                 v-if="form.items.length > 1"
                 type="button"
                 class="flex h-10 w-10 items-center justify-center rounded-xl border border-line text-rose-600 hover:bg-rose-50"
+                aria-label="Hapus baris pembelian"
                 @click="removeItemRow(idx)"
               >
                 <Trash2 class="h-4 w-4" />

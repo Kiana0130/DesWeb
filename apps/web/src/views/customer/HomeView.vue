@@ -107,10 +107,14 @@ onMounted(() => {
             id="unggulan-heading"
             class="text-xl font-extrabold tracking-tight text-ink sm:text-2xl"
           >
-            Produk Unggulan
+            {{ productStore.featuredIsFallback ? 'Produk Tersedia di Toko' : 'Produk Unggulan' }}
           </h2>
           <p class="mt-1.5 text-sm leading-relaxed text-muted sm:text-[15px]">
-            Pilihan favorit untuk kebutuhan sehari-hari.
+            {{
+              productStore.featuredIsFallback
+                ? 'Daftar produk terbaru yang siap dipesan dan diambil langsung di toko.'
+                : 'Pilihan favorit untuk kebutuhan sehari-hari.'
+            }}
           </p>
         </div>
 

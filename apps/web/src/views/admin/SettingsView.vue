@@ -247,7 +247,7 @@ onMounted(() => {
 
         <hr class="border-line" />
 
-        <h3 class="text-sm font-extrabold text-ink">Kebijakan Perangkat POS & Diskon Kasir (OPEN-03)</h3>
+        <h3 class="text-sm font-extrabold text-ink">Kebijakan Perangkat POS &amp; Diskon Kasir</h3>
 
         <div class="grid gap-4 sm:grid-cols-2">
           <FormField

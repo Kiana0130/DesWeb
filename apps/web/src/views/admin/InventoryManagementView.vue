@@ -115,7 +115,7 @@ async function loadPoolsAndProducts() {
   try {
     const [poolsRes, productsRes] = await Promise.all([
       inventoryApi.listStockPools(),
-      catalogApi.listProducts({ page: 1, limit: 100 }),
+      catalogApi.listAllProducts({ sort: 'name_asc' }),
     ])
     pools.value = Array.isArray(poolsRes.data) ? poolsRes.data : []
     products.value = Array.isArray(productsRes.data) ? productsRes.data : []
@@ -208,6 +208,12 @@ function openEditPool(pool) {
   poolForm.targetStockQty = String(pool.targetStockQty)
   poolForm.isActive = pool.isActive !== false
   poolModalOpen.value = true
+}
+
+function jumpToAdjustPool(pool) {
+  openingForm.stockPoolId = pool.id
+  adjForm.stockPoolId = pool.id
+  activeTab.value = 'mutations'
 }
 
 async function handleSavePool() {
@@ -445,22 +451,22 @@ onMounted(() => {
         class="overflow-hidden rounded-card border border-line bg-white shadow-card"
       >
         <div
-          class="hidden border-b border-line px-5 py-3 text-[11px] font-bold tracking-[0.1em] text-muted uppercase lg:grid lg:grid-cols-[minmax(0,2fr)_5.5rem_5.5rem_5.5rem_6.5rem_7rem_7rem_3.5rem] lg:gap-3"
+          class="hidden border-b border-line px-5 py-3 text-[11px] font-bold tracking-[0.1em] text-muted uppercase lg:grid lg:grid-cols-[minmax(0,2fr)_5.5rem_5.5rem_5.5rem_6.5rem_7rem_6rem_8rem] lg:gap-3"
         >
-          <span>Produk & Pool</span>
+          <span>Produk &amp; Stok</span>
           <span>Fisik</span>
-          <span>Reservasi</span>
+          <span>Ditahan Web</span>
           <span>Tersedia</span>
           <span>Min / Target</span>
-          <span>Modal MWA</span>
+          <span>Modal Agen</span>
           <span>Status</span>
-          <span class="text-right">Edit</span>
+          <span class="text-right">Aksi</span>
         </div>
 
         <ul class="divide-y divide-line">
           <li v-for="pool in pools" :key="pool.id" class="px-4 py-4 sm:px-5">
             <div
-              class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_5.5rem_5.5rem_5.5rem_6.5rem_7rem_7rem_3.5rem] lg:items-center lg:gap-3"
+              class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_5.5rem_5.5rem_5.5rem_6.5rem_7rem_6rem_8rem] lg:items-center lg:gap-3"
             >
               <div class="col-span-2 min-w-0 lg:col-span-1">
                 <p class="truncate text-sm font-extrabold text-ink">{{ pool.productName }}</p>
@@ -505,11 +511,20 @@ onMounted(() => {
                   :tone="healthTone(pool.stockHealth)"
                 />
               </div>
-              <div class="col-span-2 flex justify-end lg:col-span-1">
+              <div class="col-span-2 flex items-center justify-end gap-1.5 lg:col-span-1">
+                <button
+                  type="button"
+                  class="inline-flex h-9 items-center gap-1 rounded-xl border border-brand-200 bg-mint-50 px-2.5 text-xs font-bold text-forest-800 hover:bg-mint-100"
+                  title="Tambah atau kurangi jumlah stok fisik barang ini"
+                  @click="jumpToAdjustPool(pool)"
+                >
+                  <SlidersHorizontal class="h-3.5 w-3.5" />
+                  Atur Stok
+                </button>
                 <button
                   type="button"
                   class="flex h-9 w-9 items-center justify-center rounded-xl border border-line text-ink-soft hover:bg-mint-50 hover:text-forest-700"
-                  title="Edit batas min/target pool (tanpa mengubah saldo stok)"
+                  title="Edit batas min/target stok (tanpa mengubah jumlah fisik)"
                   @click="openEditPool(pool)"
                 >
                   <Pencil class="h-4 w-4" />

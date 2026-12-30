@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import {
   Check,
   ClipboardCopy,
@@ -223,7 +224,7 @@ async function loadCatalog() {
   try {
     const [catRes, prodRes] = await Promise.all([
       catalogApi.listCategories(),
-      catalogApi.listProducts({ isActive: true, page: 1, limit: 500, sort: 'name_asc' }),
+      catalogApi.listAllProducts({ isActive: true, sort: 'name_asc' }),
     ])
     categories.value = Array.isArray(catRes.data) ? catRes.data : []
     products.value = Array.isArray(prodRes.data) ? prodRes.data : []
@@ -532,12 +533,14 @@ onMounted(async () => {
         </div>
       </section>
 
-      <p
+      <div
         v-if="productsError"
-        class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        role="alert"
       >
-        {{ productsError }}
-      </p>
+        <span>{{ productsError }}</span>
+        <BaseButton size="sm" variant="outline" @click="loadCatalog">Coba Lagi</BaseButton>
+      </div>
 
       <div
         v-else-if="loadingProducts"
@@ -562,7 +565,20 @@ onMounted(async () => {
         v-else-if="filteredProducts.length === 0"
         class="rounded-2xl border border-line bg-white p-10 text-center text-sm text-muted"
       >
-        Barang tidak ditemukan. Coba kata kunci lain atau tambahkan di menu <strong>Produk &amp; Harga</strong>.
+        <p>
+          {{
+            products.length === 0
+              ? 'Belum ada produk aktif di toko Anda.'
+              : 'Barang tidak ditemukan. Coba kata kunci lain atau ubah kategori.'
+          }}
+        </p>
+        <RouterLink
+          to="/admin/produk"
+          class="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-4 py-2 text-xs font-bold text-forest-900 hover:bg-brand-400"
+        >
+          <Plus class="h-4 w-4" aria-hidden="true" />
+          Buka Menu Produk &amp; Harga
+        </RouterLink>
       </div>
 
       <div v-else class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

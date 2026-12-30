@@ -116,7 +116,7 @@ async function loadActiveTab() {
         limit: productFilter.limit,
       })
       productReport.value = res.data
-      productPagination.value = res.meta?.pagination ?? { page: 1, limit: 20, totalItems: 0, totalPages: 1 }
+      productPagination.value = res.pagination ?? res.meta?.pagination ?? { page: 1, limit: 20, totalItems: 0, totalPages: 1 }
     } else if (activeTab.value === 'cashiers') {
       const res = await reportsApi.getSalesByCashier({
         ...rangeQueryParams.value,
@@ -124,7 +124,7 @@ async function loadActiveTab() {
         limit: cashierFilter.limit,
       })
       cashierReport.value = res.data
-      cashierPagination.value = res.meta?.pagination ?? { page: 1, limit: 20, totalItems: 0, totalPages: 1 }
+      cashierPagination.value = res.pagination ?? res.meta?.pagination ?? { page: 1, limit: 20, totalItems: 0, totalPages: 1 }
     } else if (activeTab.value === 'payments') {
       const res = await reportsApi.getPaymentsCashFlow(rangeQueryParams.value)
       cashFlowReport.value = res.data
@@ -140,7 +140,7 @@ async function loadActiveTab() {
         limit: valuationFilter.limit,
       })
       valuationReport.value = res.data
-      valuationPagination.value = res.meta?.pagination ?? { page: 1, limit: 20, totalItems: 0, totalPages: 1 }
+      valuationPagination.value = res.pagination ?? res.meta?.pagination ?? { page: 1, limit: 20, totalItems: 0, totalPages: 1 }
     } else if (activeTab.value === 'reconciliation') {
       const [recRes, monRes] = await Promise.all([
         reportsApi.getReconciliationStatus({ runNow: true }),
@@ -195,12 +195,6 @@ onMounted(() => {
       </div>
 
       <div class="flex items-center gap-2">
-        <span
-          class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800"
-          title="Keputusan PRD-10/11 menunggu Owner"
-        >
-          Export PDF/XLSX: menunggu keputusan PRD-10/11
-        </span>
         <button
           type="button"
           data-testid="refresh-report-btn"
@@ -461,7 +455,8 @@ onMounted(() => {
         :page="productPagination.page"
         :total-pages="productPagination.totalPages"
         :total-items="productPagination.totalItems"
-        @update:page="(p) => { productFilter.page = p; loadActiveTab() }"
+        :loading="loading"
+        @change="(p) => { productFilter.page = p; loadActiveTab() }"
       />
     </div>
 
@@ -499,6 +494,15 @@ onMounted(() => {
           </tbody>
         </table>
       </div>
+
+      <PaginationBar
+        v-if="cashierPagination.totalPages > 1"
+        :page="cashierPagination.page"
+        :total-pages="cashierPagination.totalPages"
+        :total-items="cashierPagination.totalItems"
+        :loading="loading"
+        @change="(p) => { cashierFilter.page = p; loadActiveTab() }"
+      />
     </div>
 
     <!-- TAB 4: PAYMENTS & CASH FLOW -->
@@ -714,7 +718,8 @@ onMounted(() => {
         :page="valuationPagination.page"
         :total-pages="valuationPagination.totalPages"
         :total-items="valuationPagination.totalItems"
-        @update:page="(p) => { valuationFilter.page = p; loadActiveTab() }"
+        :loading="loading"
+        @change="(p) => { valuationFilter.page = p; loadActiveTab() }"
       />
     </div>
 
