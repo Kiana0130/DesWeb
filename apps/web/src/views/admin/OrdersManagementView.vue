@@ -133,7 +133,7 @@ onMounted(() => {
         <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <select
             v-model="orderStore.selectedStatus"
-            :class="[selectClass, 'sm:w-44']"
+            :class="[selectClass, 'sm:w-auto sm:min-w-52']"
             @change="loadOrders(1)"
           >
             <option value="all">Semua Status Pesanan</option>
@@ -144,7 +144,7 @@ onMounted(() => {
 
           <select
             v-model="orderStore.selectedPaymentStatus"
-            :class="[selectClass, 'sm:w-44']"
+            :class="[selectClass, 'sm:w-auto sm:min-w-48']"
             @change="loadOrders(1)"
           >
             <option value="all">Semua Status Bayar</option>

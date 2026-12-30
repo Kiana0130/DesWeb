@@ -25,6 +25,7 @@ import {
 import BaseButton from '@/components/common/BaseButton.vue'
 import { useFormatRupiah } from '@/composables/useFormatRupiah'
 import { useToast } from '@/composables/useToast'
+import { formatQty } from '@/utils/decimal'
 
 const { formatRupiah } = useFormatRupiah()
 const toast = useToast()
@@ -497,7 +498,9 @@ onMounted(async () => {
           </div>
 
           <BaseButton variant="outline" :disabled="loadingProducts" @click="loadCatalog">
-            <RefreshCw class="h-4 w-4" aria-hidden="true" />
+            <template #icon-left>
+              <RefreshCw class="h-4 w-4" aria-hidden="true" />
+            </template>
             Segarkan
           </BaseButton>
         </div>
@@ -588,19 +591,19 @@ onMounted(async () => {
           class="card-interactive flex flex-col justify-between rounded-2xl border border-line bg-white p-4 shadow-sm"
         >
           <div>
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <h2 class="text-base font-extrabold text-ink">{{ prod.name }}</h2>
+            <div class="space-y-2">
+              <div class="min-w-0">
+                <h2 class="text-base leading-snug font-extrabold text-ink">{{ prod.name }}</h2>
                 <p class="mt-0.5 text-xs text-muted">
                   {{ prod.category?.name ?? 'Umum' }}
                   <span v-if="prod.stockPools?.[0]">
                     · Sisa stok:
-                    <strong class="price-tabular text-ink">{{ prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? '0' }}</strong>
+                    <strong class="price-tabular text-ink">{{ formatQty(prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? 0) }}</strong>
                     {{ prod.stockPools[0].baseUnit }}
                   </span>
                 </p>
               </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   :disabled="togglingWebId === prod.id"
@@ -609,7 +612,7 @@ onMounted(async () => {
                       ? 'Sedang tampil di Website Pelanggan — klik untuk sembunyikan'
                       : 'Disembunyikan dari Website Pelanggan — klik untuk tampilkan'
                   "
-                  class="press-feedback inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
+                  class="press-feedback inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold whitespace-nowrap transition-colors"
                   :class="
                     isProductVisibleOnWeb(prod)
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
@@ -623,7 +626,7 @@ onMounted(async () => {
                   v-if="prod.stockPools?.[0]"
                   type="button"
                   title="Tambah atau koreksi stok barang ini"
-                  class="press-feedback inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors"
+                  class="press-feedback inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold whitespace-nowrap transition-colors"
                   :class="
                     Number(prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? 0) <= 0
                       ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
@@ -631,7 +634,7 @@ onMounted(async () => {
                   "
                   @click="openRestockModal(prod, 'add')"
                 >
-                  <Plus class="h-3.5 w-3.5" aria-hidden="true" />
+                  <Plus class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   {{
                     Number(prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? 0) <= 0
                       ? 'Stok 0 · Isi Stok'
@@ -641,10 +644,10 @@ onMounted(async () => {
                 <button
                   type="button"
                   title="Masukkan ke Daftar Belanja Kulakan"
-                  class="press-feedback inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 transition-colors hover:bg-sky-100"
+                  class="press-feedback inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-xs font-bold whitespace-nowrap text-sky-800 transition-colors hover:bg-sky-100"
                   @click="quickSendToShopping(prod)"
                 >
-                  <ShoppingBasket class="h-3.5 w-3.5" aria-hidden="true" />
+                  <ShoppingBasket class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   + Belanja
                 </button>
               </div>
@@ -736,7 +739,9 @@ onMounted(async () => {
             </option>
           </select>
           <BaseButton type="submit" :disabled="addingNote">
-            <Plus class="h-4 w-4" aria-hidden="true" />
+            <template #icon-left>
+              <Plus class="h-4 w-4" aria-hidden="true" />
+            </template>
             {{ addingNote ? 'Simpan...' : 'Tambah' }}
           </BaseButton>
           <input
@@ -781,11 +786,15 @@ onMounted(async () => {
 
           <div class="flex flex-wrap gap-2">
             <BaseButton size="sm" variant="outline" @click="copyNotesForWhatsApp">
-              <ClipboardCopy class="h-4 w-4" aria-hidden="true" />
+              <template #icon-left>
+                <ClipboardCopy class="h-4 w-4" aria-hidden="true" />
+              </template>
               Salin untuk WhatsApp
             </BaseButton>
             <BaseButton size="sm" variant="outline" @click="clearBoughtNotes">
-              <Trash2 class="h-4 w-4" aria-hidden="true" />
+              <template #icon-left>
+                <Trash2 class="h-4 w-4" aria-hidden="true" />
+              </template>
               Bersihkan yang Sudah Dibeli
             </BaseButton>
           </div>
@@ -912,7 +921,7 @@ onMounted(async () => {
             <p class="text-xs text-muted">
               {{ restockProduct.name }} · Sisa saat ini:
               <strong class="price-tabular text-ink">
-                {{ restockProduct.stockPools?.[0]?.availableQty ?? restockProduct.stockPools?.[0]?.onHandQty ?? '0' }}
+                {{ formatQty(restockProduct.stockPools?.[0]?.availableQty ?? restockProduct.stockPools?.[0]?.onHandQty ?? 0) }}
                 {{ restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs' }}
               </strong>
             </p>
@@ -994,7 +1003,11 @@ onMounted(async () => {
               type="number"
               :min="restockMode === 'exact' ? 0 : 0.001"
               step="any"
-              :placeholder="restockMode === 'exact' ? 'Contoh: 10 atau 300' : 'Contoh: 300 (untuk 10 rak telur)'"
+              :placeholder="
+                restockMode === 'exact'
+                  ? `Contoh: 10 (dalam ${restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs'})`
+                  : `Contoh: 30 (dalam ${restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs'})`
+              "
               class="price-tabular h-11 w-full rounded-xl border border-line bg-white px-3 text-sm font-bold text-ink"
             />
           </div>

@@ -424,7 +424,7 @@ onMounted(() => {
       </div>
     </header>
 
-    <div class="flex gap-1.5 overflow-x-auto pb-1">
+    <div class="flex flex-wrap gap-1.5">
       <button
         v-for="t in tabs"
         :key="t.id"
@@ -451,7 +451,7 @@ onMounted(() => {
         class="overflow-hidden rounded-card border border-line bg-white shadow-card"
       >
         <div
-          class="hidden border-b border-line px-5 py-3 text-[11px] font-bold tracking-[0.1em] text-muted uppercase lg:grid lg:grid-cols-[minmax(0,2fr)_5.5rem_5.5rem_5.5rem_6.5rem_7rem_6rem_8rem] lg:gap-3"
+          class="hidden border-b border-line px-5 py-3 text-[11px] font-bold tracking-[0.1em] text-muted uppercase lg:grid lg:grid-cols-[minmax(0,2fr)_4.5rem_5.5rem_5rem_6rem_6.5rem_5.5rem_9.5rem] lg:gap-3"
         >
           <span>Produk &amp; Stok</span>
           <span>Fisik</span>
@@ -466,7 +466,7 @@ onMounted(() => {
         <ul class="divide-y divide-line">
           <li v-for="pool in pools" :key="pool.id" class="px-4 py-4 sm:px-5">
             <div
-              class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_5.5rem_5.5rem_5.5rem_6.5rem_7rem_6rem_8rem] lg:items-center lg:gap-3"
+              class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_4.5rem_5.5rem_5rem_6rem_6.5rem_5.5rem_9.5rem] lg:items-center lg:gap-3"
             >
               <div class="col-span-2 min-w-0 lg:col-span-1">
                 <p class="truncate text-sm font-extrabold text-ink">{{ pool.productName }}</p>
@@ -514,11 +514,11 @@ onMounted(() => {
               <div class="col-span-2 flex items-center justify-end gap-1.5 lg:col-span-1">
                 <button
                   type="button"
-                  class="inline-flex h-9 items-center gap-1 rounded-xl border border-brand-200 bg-mint-50 px-2.5 text-xs font-bold text-forest-800 hover:bg-mint-100"
+                  class="inline-flex h-9 items-center gap-1 rounded-xl border border-brand-200 bg-mint-50 px-2.5 text-xs font-bold whitespace-nowrap text-forest-800 hover:bg-mint-100"
                   title="Tambah atau kurangi jumlah stok fisik barang ini"
                   @click="jumpToAdjustPool(pool)"
                 >
-                  <SlidersHorizontal class="h-3.5 w-3.5" />
+                  <SlidersHorizontal class="h-3.5 w-3.5 shrink-0" />
                   Atur Stok
                 </button>
                 <button

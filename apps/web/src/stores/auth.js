@@ -161,7 +161,9 @@ export const useAuthStore = defineStore('auth', () => {
       const message =
         code === 'FORBIDDEN_ROLE'
           ? 'Akses ditolak. Hanya akun Owner yang dapat masuk ke Panel Admin.'
-          : mapApiErrorMessage(err, 'Username atau password salah.')
+          : code === 'UNAUTHORIZED' || code === 'INVALID_CREDENTIALS'
+            ? 'Username atau password salah. Periksa kembali lalu coba lagi.'
+            : mapApiErrorMessage(err, 'Username atau password salah.')
       error.value = message
       return { success: false, code, message }
     } finally {
