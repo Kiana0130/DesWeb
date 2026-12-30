@@ -51,6 +51,14 @@ android {
 
     buildTypes {
         release {
+            // Nonaktifkan R8 code stripping agar refleksi CameraX/ML Kit pada mobile_scanner
+            // tidak pernah mengalami NullPointerException di HP Android keluarga (MIUI/HyperOS/dll).
+            isMinifyEnabled = false
+            isShrinkResources = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {

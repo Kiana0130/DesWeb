@@ -42,6 +42,8 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
 
   final _openingQtyCtrl = TextEditingController();
   final _openingCostCtrl = TextEditingController();
+  final _packStockCtrl = TextEditingController();
+  final _packBuyCostCtrl = TextEditingController();
   final _newCatCtrl = TextEditingController();
 
   List<OwnerCategoryOption> _categories = const [];
@@ -81,6 +83,8 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
     _eggFullPriceCtrl.dispose();
     _openingQtyCtrl.dispose();
     _openingCostCtrl.dispose();
+    _packStockCtrl.dispose();
+    _packBuyCostCtrl.dispose();
     _newCatCtrl.dispose();
     super.dispose();
   }
@@ -668,60 +672,153 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
           ),
           const SizedBox(height: 12),
 
-          // 4. Stok Awal & Harga Beli (Opsional)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    '4. Stok Awal & Harga Beli (Opsional)',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
+          // 4. Stok Awal & Harga Beli (Opsional) dengan Kalkulator Satuan Besar (Rak / Dus / Renteng)
+          Builder(
+            builder: (_) {
+              final baseName = _baseUnitNameCtrl.text.trim().isEmpty
+                  ? 'Pcs'
+                  : _baseUnitNameCtrl.text.trim();
+              final isEgg = _sellPreset == 'egg';
+              final isWholesale = _sellPreset == 'wholesale';
+              final packName = isEgg
+                  ? 'Rak'
+                  : (_wholesaleNameCtrl.text.trim().isEmpty
+                      ? 'Dus/Renteng'
+                      : _wholesaleNameCtrl.text.trim());
+              final packSize = isEgg
+                  ? 30
+                  : (int.tryParse(_wholesaleQtyCtrl.text.trim()) ?? 10).clamp(2, 10000);
+
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _openingQtyCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Stok Sekarang',
-                            hintText: 'Mis. 40',
-                          ),
+                      Text(
+                        '4. Stok Awal & Harga Beli (dalam $baseName)',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.infoBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.infoBorder),
+                        ),
+                        child: Text(
+                          isEgg
+                              ? 'Stok & modal selalu dicatat per Butir (satuan terkecil) agar penjualan eceran & rak otomatis terpotong. Contoh: punya 10 rak = 300 butir.'
+                              : isWholesale
+                                  ? 'Stok & modal dicatat per $baseName (satuan terkecil). Contoh: punya 2 $packName × $packSize = ${packSize * 2} $baseName.'
+                                  : 'Stok & harga beli dicatat per $baseName. Boleh dikosongkan (0) kalau mau mencatat harga dulu.',
+                          style: const TextStyle(fontSize: 12, color: AppColors.info),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _openingCostCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Harga Beli / Modal (Rp)',
-                            hintText: 'Mis. 2800',
+                      if (isEgg || isWholesale) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'Hitung Cepat dari $packName (isi $packSize $baseName) — opsional:',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.forest,
                           ),
                         ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _packStockCtrl,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: InputDecoration(
+                                  labelText: 'Jumlah $packName',
+                                  hintText: isEgg ? 'Mis. 10 rak' : 'Mis. 2',
+                                  isDense: true,
+                                ),
+                                onChanged: (val) {
+                                  final packs = double.tryParse(val.trim().replaceAll(',', '.'));
+                                  if (packs != null && packs > 0) {
+                                    final totalBase = (packs * packSize).round();
+                                    _openingQtyCtrl.text = '$totalBase';
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _packBuyCostCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: 'Beli 1 $packName (Rp)',
+                                  hintText: isEgg ? 'Mis. 54000' : 'Mis. 112000',
+                                  isDense: true,
+                                ),
+                                onChanged: (val) {
+                                  final packCost = double.tryParse(val.trim());
+                                  if (packCost != null && packCost > 0 && packSize > 0) {
+                                    final perBase = (packCost / packSize).round();
+                                    _openingCostCtrl.text = '$perBase';
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _openingQtyCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: InputDecoration(
+                                labelText: 'Stok Awal ($baseName)',
+                                hintText: isEgg ? 'Mis. 300' : 'Boleh 0 dulu',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _openingCostCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(
+                                labelText: 'Modal / $baseName (Rp)',
+                                hintText: isEgg ? 'Mis. 1800' : 'Opsional',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Tips: Jika dikosongkan, stok tercatat 0 (tampil habis di website). Bisa diisi kapan saja lewat tombol "Isi Stok" di Cek Harga atau menu Toko → Ubah Harga & Tambah Stok.',
+                        style: TextStyle(fontSize: 12, color: AppColors.muted),
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Tampilkan di Website Pelanggan',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Matikan untuk barang seperti Rokok agar hanya muncul di Cek Harga & Kasir.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        value: _isWebVisible,
+                        onChanged: (v) => setState(() => _isWebVisible = v),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Tampilkan di Website Pelanggan',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: const Text(
-                      'Matikan untuk barang seperti Rokok agar hanya muncul di Cek Harga & Kasir.',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                    value: _isWebVisible,
-                    onChanged: (v) => setState(() => _isWebVisible = v),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),

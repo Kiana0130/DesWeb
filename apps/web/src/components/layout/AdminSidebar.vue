@@ -2,6 +2,7 @@
 import { RouterLink, useRoute } from 'vue-router'
 import {
   BarChart3,
+  BookOpen,
   Boxes,
   ClipboardList,
   ExternalLink,
@@ -49,6 +50,7 @@ const navGroups = [
       { label: 'Perangkat HP POS', to: '/admin/perangkat', icon: Smartphone },
       { label: 'Pengaturan & PIN', to: '/admin/pengaturan', icon: Settings },
       { label: 'Audit Log', to: '/admin/audit-log', icon: FileSearch },
+      { label: 'Panduan & Tutorial', to: '/admin/panduan', icon: BookOpen },
     ],
   },
 ]

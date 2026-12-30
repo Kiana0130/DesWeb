@@ -330,7 +330,7 @@ class _ScannerScreenState extends State<ScannerScreen> with WidgetsBindingObserv
           MobileScanner(
             controller: _scannerController,
             onDetect: _handleBarcodeDetected,
-            errorBuilder: (context, error, child) => Container(
+            errorBuilder: (context, error) => Container(
               color: AppColors.ink,
               padding: const EdgeInsets.all(18),
               alignment: Alignment.center,
@@ -355,7 +355,10 @@ class _ScannerScreenState extends State<ScannerScreen> with WidgetsBindingObserv
                       ),
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-                        onPressed: () => _ensureCameraPermission(requestIfNeeded: true),
+                        onPressed: () async {
+                          await _scannerController?.stop();
+                          await _scannerController?.start();
+                        },
                         child: const Text('Coba Lagi'),
                       ),
                     ],

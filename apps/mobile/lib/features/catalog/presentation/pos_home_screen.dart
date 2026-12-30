@@ -11,6 +11,7 @@ import '../../cart/presentation/cart_screen.dart';
 import '../../checkout/presentation/checkout_controller.dart';
 import '../../checkout/presentation/checkout_screen.dart';
 import '../../device/presentation/device_settings_screen.dart';
+import '../../guide/presentation/guide_screen.dart';
 import '../../history/presentation/sales_history_screen.dart';
 import '../../owner_tools/presentation/quick_add_product_screen.dart';
 import '../../printer/presentation/printer_controller.dart';
@@ -120,6 +121,16 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
           ],
         ),
         actions: [
+          IconButton(
+            onPressed: () {
+              PosHaptics.tap();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const GuideScreen()),
+              );
+            },
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'Panduan & Tutorial',
+          ),
           IconButton(
             onPressed: () {
               PosHaptics.tap();

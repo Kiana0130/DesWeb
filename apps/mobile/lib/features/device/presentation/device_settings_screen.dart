@@ -6,6 +6,7 @@ import '../../../core/network/pos_api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../guide/presentation/guide_screen.dart';
 import '../../owner_tools/data/owner_catalog_repository.dart';
 import '../../owner_tools/presentation/quick_add_product_screen.dart';
 import '../../owner_tools/presentation/quick_price_stock_screen.dart';
@@ -155,6 +156,23 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
           ),
           const SizedBox(height: 12),
         ],
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.menu_book_outlined, color: AppColors.forest),
+            title: const Text('Panduan & Tutorial Toko', style: AppText.cardTitle),
+            subtitle: const Text(
+              'Cara isi stok, hitung rak/dus, kategori telur, daftar belanja & printer.',
+              style: AppText.caption,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const GuideScreen()),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),

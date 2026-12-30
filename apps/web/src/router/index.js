@@ -17,6 +17,7 @@ import AuditLogsView from '@/views/admin/AuditLogsView.vue'
 import CategoriesManagementView from '@/views/admin/CategoriesManagementView.vue'
 import DashboardView from '@/views/admin/DashboardView.vue'
 import DevicesManagementView from '@/views/admin/DevicesManagementView.vue'
+import GuideView from '@/views/admin/GuideView.vue'
 import InventoryManagementView from '@/views/admin/InventoryManagementView.vue'
 import OrdersManagementView from '@/views/admin/OrdersManagementView.vue'
 import PosSalesView from '@/views/admin/PosSalesView.vue'
@@ -102,6 +103,12 @@ export const routes = [
         name: 'admin-price-check',
         component: PriceCheckView,
         meta: { title: 'Cek Harga & Belanja Kulakan' },
+      },
+      {
+        path: 'panduan',
+        name: 'admin-guide',
+        component: GuideView,
+        meta: { title: 'Panduan & Tutorial' },
       },
       {
         path: 'kategori',

@@ -181,6 +181,153 @@ class _CatalogScreenState extends State<CatalogScreen> {
     noteCtrl.dispose();
   }
 
+  Future<void> _openQuickRestock(ProductWithUnits product) async {
+    final poolId = product.primaryUnit?.stockPoolId;
+    if (poolId == null) return;
+    final baseSymbol = product.primaryUnit?.unitSymbol ?? 'pcs';
+    final qtyCtrl = TextEditingController();
+    final costCtrl = TextEditingController();
+    var saving = false;
+    String? errMsg;
+
+    final packUnits = product.units.where((u) => u.deductionQty.milliUnits > 1000).toList();
+
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.xs,
+            AppSpacing.md,
+            MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.lg,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Isi / Tambah Stok: ${product.name}', style: AppText.sectionTitle),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  'Stok masuk dicatat dalam satuan terkecil ($baseSymbol).',
+                  style: AppText.caption,
+                ),
+                if (packUnits.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  const Text('Tambah cepat sesuai kemasan:', style: AppText.label),
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: packUnits
+                        .map(
+                          (u) => ActionChip(
+                            label: Text(
+                              '+1 ${u.name} (+${u.deductionQty.toDisplayString()} $baseSymbol)',
+                              style: AppText.label,
+                            ),
+                            onPressed: () {
+                              PosHaptics.tap();
+                              final cur = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                              final step = u.deductionQty.milliUnits / 1000.0;
+                              final next = cur + step;
+                              qtyCtrl.text = next == next.roundToDouble()
+                                  ? '${next.round()}'
+                                  : next.toStringAsFixed(2);
+                            },
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: qtyCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Jumlah Stok Masuk ($baseSymbol) *',
+                    hintText: 'Contoh: 300',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: costCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Harga Beli per $baseSymbol (Rp, opsional)',
+                    hintText: 'Kosongkan jika harga modal tidak berubah',
+                  ),
+                ),
+                if (errMsg != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(errMsg!, style: AppText.caption.copyWith(color: AppColors.danger)),
+                ],
+                const SizedBox(height: AppSpacing.md),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final qtyVal =
+                              double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                          if (qtyVal <= 0) {
+                            setModal(() => errMsg = 'Masukkan jumlah stok masuk (> 0).');
+                            return;
+                          }
+                          final costVal = costCtrl.text.trim().isEmpty
+                              ? null
+                              : double.tryParse(costCtrl.text.trim().replaceAll(',', '.'));
+                          setModal(() {
+                            saving = true;
+                            errMsg = null;
+                          });
+                          try {
+                            final ownerRepo = OwnerCatalogRepository(
+                              apiClient: context.read<PosApiClient>(),
+                            );
+                            await ownerRepo.addIncomingStock(
+                              stockPoolId: poolId,
+                              qty: qtyVal,
+                              unitCost: costVal,
+                              reason: 'Isi stok cepat dari Cek Harga HP',
+                            );
+                            if (ctx.mounted) Navigator.of(ctx).pop(true);
+                          } on ApiException catch (e) {
+                            setModal(() {
+                              saving = false;
+                              errMsg = e.userMessage;
+                            });
+                          } catch (e) {
+                            setModal(() {
+                              saving = false;
+                              errMsg = 'Gagal menambah stok: $e';
+                            });
+                          }
+                        },
+                  child: Text(saving ? 'Menyimpan...' : 'Simpan Tambah Stok'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    qtyCtrl.dispose();
+    costCtrl.dispose();
+
+    if (ok == true && mounted) {
+      PosHaptics.success();
+      await _syncAndReload();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Stok ${product.name} berhasil ditambahkan dan sinkron!')),
+        );
+      }
+    }
+  }
+
   Future<void> _openInlineEditPrice(ProductWithUnits product) async {
     final ctrls = {
       for (final u in product.units) u.id: TextEditingController(text: '${u.sellPrice}'),
@@ -484,14 +631,57 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                                   Text(
                                                     '${prod.categoryName ?? 'Umum'}'
                                                     '${stockQty != null ? ' · Sisa stok: ${stockQty.toDisplayString()}' : ''}',
-                                                    style: AppText.caption,
+                                                    style: stockQty != null && stockQty.milliUnits <= 0
+                                                        ? AppText.label.copyWith(color: AppColors.danger)
+                                                        : AppText.caption,
                                                   ),
+                                                  if (isOwner && stockQty != null && stockQty.milliUnits <= 0)
+                                                    Padding(
+                                                      padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                                                      child: InkWell(
+                                                        onTap: () {
+                                                          PosHaptics.tap();
+                                                          _openQuickRestock(prod);
+                                                        },
+                                                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                                                        child: Container(
+                                                          padding: const EdgeInsets.symmetric(
+                                                            horizontal: AppSpacing.xs,
+                                                            vertical: AppSpacing.xxs,
+                                                          ),
+                                                          decoration: BoxDecoration(
+                                                            color: AppColors.dangerBg,
+                                                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                                                            border: Border.all(
+                                                              color: AppColors.danger.withValues(alpha: 0.4),
+                                                            ),
+                                                          ),
+                                                          child: Text(
+                                                            'Stok Habis · Ketuk Isi Stok',
+                                                            style: AppText.label.copyWith(color: AppColors.danger),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
                                                 ],
                                               ),
                                             ),
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
+                                                if (isOwner)
+                                                  IconButton(
+                                                    onPressed: () {
+                                                      PosHaptics.tap();
+                                                      _openQuickRestock(prod);
+                                                    },
+                                                    icon: const Icon(
+                                                      Icons.add_box_outlined,
+                                                      size: 20,
+                                                      color: AppColors.success,
+                                                    ),
+                                                    tooltip: 'Isi / Tambah Stok',
+                                                  ),
                                                 if (isOwner)
                                                   IconButton(
                                                     onPressed: () {

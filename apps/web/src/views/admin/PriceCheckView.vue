@@ -15,6 +15,7 @@ import {
 
 import {
   catalogApi,
+  inventoryApi,
   mapApiErrorMessage,
   SHOPPING_SOURCE_OPTIONS,
   shoppingNotesApi,
@@ -42,6 +43,62 @@ const productsError = ref('')
 const editingUnitId = ref(null)
 const editingUnitPrice = ref('')
 const savingPrice = ref(false)
+
+// Modal Isi Stok Cepat (langsung dari kartu barang, termasuk barang stok 0)
+const restockProduct = ref(null)
+const restockQty = ref('')
+const restockCost = ref('')
+const restockReason = ref('Isi stok masuk dari Cek Harga')
+const savingRestock = ref(false)
+
+function openRestockModal(product) {
+  restockProduct.value = product
+  restockQty.value = ''
+  restockCost.value = ''
+  restockReason.value = 'Isi stok masuk dari Cek Harga'
+}
+
+function closeRestockModal() {
+  restockProduct.value = null
+}
+
+function addPackToRestockQty(deductionQty) {
+  const step = Number(deductionQty) || 1
+  const current = Number(restockQty.value) || 0
+  restockQty.value = String(Math.round((current + step) * 1000) / 1000)
+}
+
+async function submitQuickRestock() {
+  const prod = restockProduct.value
+  const pool = prod?.stockPools?.[0]
+  if (!prod || !pool) return
+  const qtyNum = Number(restockQty.value)
+  if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+    toast.error('Jumlah belum diisi', 'Masukkan jumlah stok masuk lebih dari 0.')
+    return
+  }
+  const costNum = restockCost.value !== '' ? Number(restockCost.value) : null
+  savingRestock.value = true
+  try {
+    const payload = {
+      stockPoolId: pool.id,
+      direction: 'IN',
+      qty: qtyNum.toFixed(3),
+      reason: restockReason.value.trim() || 'Isi stok masuk dari Cek Harga',
+    }
+    if (costNum !== null && Number.isFinite(costNum) && costNum >= 0) {
+      payload.unitCost = costNum.toFixed(4)
+    }
+    await inventoryApi.recordStockAdjustment(payload)
+    toast.success('Stok bertambah', `${prod.name} +${qtyNum} ${pool.baseUnit} berhasil dicatat.`)
+    closeRestockModal()
+    await loadCatalog()
+  } catch (err) {
+    toast.error('Gagal menambah stok', mapApiErrorMessage(err))
+  } finally {
+    savingRestock.value = false
+  }
+}
 
 // === DAFTAR BELANJA KULAKAN (BENGALON / SANGATTA / SALES) ===
 const notes = ref([])
@@ -404,15 +461,36 @@ onMounted(async () => {
                   </span>
                 </p>
               </div>
-              <button
-                type="button"
-                title="Masukkan ke Daftar Belanja Kulakan"
-                class="press-feedback inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 transition-colors hover:bg-sky-100"
-                @click="quickSendToShopping(prod)"
-              >
-                <ShoppingBasket class="h-3.5 w-3.5" aria-hidden="true" />
-                + Belanja
-              </button>
+              <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+                <button
+                  v-if="prod.stockPools?.[0]"
+                  type="button"
+                  title="Isi atau tambah stok barang ini"
+                  class="press-feedback inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors"
+                  :class="
+                    Number(prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? 0) <= 0
+                      ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                      : 'border-brand-200 bg-mint-50 text-forest-800 hover:bg-mint-100'
+                  "
+                  @click="openRestockModal(prod)"
+                >
+                  <Plus class="h-3.5 w-3.5" aria-hidden="true" />
+                  {{
+                    Number(prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? 0) <= 0
+                      ? 'Stok 0 · Isi Stok'
+                      : 'Isi Stok'
+                  }}
+                </button>
+                <button
+                  type="button"
+                  title="Masukkan ke Daftar Belanja Kulakan"
+                  class="press-feedback inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 transition-colors hover:bg-sky-100"
+                  @click="quickSendToShopping(prod)"
+                >
+                  <ShoppingBasket class="h-3.5 w-3.5" aria-hidden="true" />
+                  + Belanja
+                </button>
+              </div>
             </div>
 
             <div class="mt-3 space-y-2">
@@ -614,5 +692,99 @@ onMounted(async () => {
         </ul>
       </section>
     </template>
+
+    <!-- MODAL ISI STOK CEPAT -->
+    <div
+      v-if="restockProduct"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Isi Stok Cepat"
+    >
+      <div class="w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-xl">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold text-ink">Isi / Tambah Stok</h2>
+            <p class="text-xs text-muted">
+              {{ restockProduct.name }} · Sisa saat ini:
+              <strong class="price-tabular text-ink">
+                {{ restockProduct.stockPools?.[0]?.availableQty ?? restockProduct.stockPools?.[0]?.onHandQty ?? '0' }}
+                {{ restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs' }}
+              </strong>
+            </p>
+          </div>
+          <button
+            type="button"
+            class="rounded-lg p-1.5 text-muted hover:bg-surface"
+            @click="closeRestockModal"
+          >
+            <X class="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div class="mt-4 space-y-3">
+          <div v-if="(restockProduct.units ?? []).some((u) => Number(u.deductionQty) > 1)">
+            <p class="mb-1.5 text-xs font-bold text-forest-800">
+              Tambah cepat sesuai kemasan (otomatis dikonversi ke {{ restockProduct.stockPools?.[0]?.baseUnit }}):
+            </p>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="u in restockProduct.units.filter((x) => Number(x.deductionQty) > 1)"
+                :key="u.id"
+                type="button"
+                class="press-feedback rounded-full border border-brand-300 bg-mint-50 px-3 py-1 text-xs font-bold text-forest-800 hover:bg-mint-100"
+                @click="addPackToRestockQty(u.deductionQty)"
+              >
+                +1 {{ u.name }} (+{{ Number(u.deductionQty) }} {{ restockProduct.stockPools?.[0]?.baseUnit }})
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-ink-soft">
+              Jumlah Stok Masuk (dalam {{ restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs' }}) *
+            </label>
+            <input
+              v-model="restockQty"
+              type="number"
+              min="0.001"
+              step="any"
+              placeholder="Contoh: 300 (untuk 10 rak telur)"
+              class="price-tabular h-11 w-full rounded-xl border border-line bg-white px-3 text-sm font-bold text-ink"
+            />
+          </div>
+
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-ink-soft">
+              Harga Beli / Modal per {{ restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs' }} (Rp, opsional)
+            </label>
+            <input
+              v-model="restockCost"
+              type="number"
+              min="0"
+              step="50"
+              placeholder="Kosongkan jika harga beli tidak berubah"
+              class="price-tabular h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink"
+            />
+          </div>
+
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-ink-soft">Catatan (opsional)</label>
+            <input
+              v-model="restockReason"
+              type="text"
+              class="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink"
+            />
+          </div>
+        </div>
+
+        <div class="mt-5 flex justify-end gap-2">
+          <BaseButton variant="outline" @click="closeRestockModal">Batal</BaseButton>
+          <BaseButton :loading="savingRestock" @click="submitQuickRestock">
+            Simpan Tambah Stok
+          </BaseButton>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

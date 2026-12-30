@@ -51,6 +51,38 @@ const selectedPhotoPreview = ref('')
 
 // Preset sederhana: 'single' | 'retail_wholesale' | 'egg_tray' (Telur: Butir + 1/2 Rak + 1 Rak)
 const sellPreset = ref('single')
+const packStockCount = ref('')
+const packBuyCost = ref('')
+
+const packHelperMeta = computed(() => {
+  if (sellPreset.value === 'egg_tray') {
+    return { enabled: true, packName: 'Rak', packSize: 30, baseName: form.baseUnitName || 'Butir' }
+  }
+  if (sellPreset.value === 'retail_wholesale') {
+    const qty = Math.max(2, Math.trunc(Number(form.wholesaleQtyInside) || 10))
+    return {
+      enabled: true,
+      packName: form.wholesaleName || 'Dus / Renteng',
+      packSize: qty,
+      baseName: form.baseUnitName || 'Pcs',
+    }
+  }
+  return { enabled: false, packName: '', packSize: 1, baseName: form.baseUnitName || 'Pcs' }
+})
+
+function onPackStockInput() {
+  const packs = Number(packStockCount.value)
+  if (Number.isFinite(packs) && packs > 0 && packHelperMeta.value.packSize > 1) {
+    form.openingQty = String(Math.round(packs * packHelperMeta.value.packSize))
+  }
+}
+
+function onPackBuyCostInput() {
+  const cost = Number(packBuyCost.value)
+  if (Number.isFinite(cost) && cost > 0 && packHelperMeta.value.packSize > 1) {
+    form.openingUnitCost = String(Math.round(cost / packHelperMeta.value.packSize))
+  }
+}
 
 const isEdit = computed(() => Boolean(props.product))
 
@@ -111,6 +143,8 @@ function initForm() {
   showAdvanced.value = false
   addingCategory.value = false
   newCategoryName.value = ''
+  packStockCount.value = ''
+  packBuyCost.value = ''
   resetPhoto()
 
   if (props.product) {
@@ -949,34 +983,85 @@ async function handleSubmit() {
 
         <!-- 3. Stok Awal, Harga Beli & Foto (langsung di form ini!) -->
         <div class="grid gap-4 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2">
+          <div class="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs leading-relaxed text-sky-900 sm:col-span-2">
+            <strong class="font-bold">Penjelasan Stok &amp; Harga Beli:</strong>
+            Stok awal dan harga beli selalu dicatat dalam
+            <strong>satuan terkecil ({{ form.baseUnitName || form.baseUnitSymbol || 'pcs' }})</strong>
+            supaya saat pembeli beli eceran maupun {{ packHelperMeta.enabled ? packHelperMeta.packName.toLowerCase() : 'satuan besar' }},
+            stok otomatis terpotong akurat.
+            <span v-if="packHelperMeta.enabled">
+              Kalau lebih ingat jumlah/harga per {{ packHelperMeta.packName.toLowerCase() }}, cukup ketik di kotak <strong>Hitung Cepat</strong> di bawah — nanti otomatis dihitung!
+            </span>
+          </div>
+
+          <div
+            v-if="packHelperMeta.enabled"
+            class="grid gap-3 rounded-xl border border-brand-200 bg-mint-50/70 p-3 sm:col-span-2 sm:grid-cols-2"
+          >
+            <p class="text-xs font-bold text-forest-800 sm:col-span-2">
+              Hitung Cepat dari {{ packHelperMeta.packName }} (1 {{ packHelperMeta.packName }} = {{ packHelperMeta.packSize }} {{ packHelperMeta.baseName }}) — opsional:
+            </p>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-ink-soft">
+                Punya berapa {{ packHelperMeta.packName }} sekarang?
+              </label>
+              <input
+                v-model="packStockCount"
+                type="number"
+                min="0"
+                step="0.5"
+                :placeholder="sellPreset === 'egg_tray' ? 'Mis. 10 (otomatis 300 butir)' : `Mis. 2 (otomatis ${packHelperMeta.packSize * 2})`"
+                :class="inputClass"
+                @input="onPackStockInput"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-ink-soft">
+                Harga Beli 1 {{ packHelperMeta.packName }} (Rp)
+              </label>
+              <input
+                v-model="packBuyCost"
+                type="number"
+                min="0"
+                step="500"
+                :placeholder="sellPreset === 'egg_tray' ? 'Mis. 54000 (otomatis Rp1.800/butir)' : 'Mis. 112000'"
+                :class="inputClass"
+                @input="onPackBuyCostInput"
+              />
+            </div>
+          </div>
+
           <div>
             <label class="mb-1 block text-xs font-semibold text-ink-soft">
-              Stok Awal Sekarang (dalam {{ form.baseUnitSymbol || 'pcs' }})
+              Stok Awal Sekarang (dalam {{ form.baseUnitName || form.baseUnitSymbol || 'pcs' }})
             </label>
             <input
               v-model="form.openingQty"
               type="number"
               min="0"
-              placeholder="Contoh: 40 (boleh kosong dulu)"
+              :placeholder="sellPreset === 'egg_tray' ? 'Contoh: 300 butir (boleh kosong dulu)' : 'Contoh: 40 (boleh kosong dulu)'"
               :class="inputClass"
             />
-            <p class="mt-1 text-[11px] text-muted">
-              Jika diisi &gt; 0, saldo stok langsung tercatat otomatis.
+            <p class="mt-1 text-xs text-muted">
+              Boleh kosong (0) kalau mau catat harga dulu — nanti bisa langsung diisi kapan saja lewat tombol <strong>+ Isi Stok</strong> di Cek Harga atau menu <strong>Stok &amp; Inventaris</strong>.
             </p>
           </div>
 
           <div>
             <label class="mb-1 block text-xs font-semibold text-ink-soft">
-              Harga Beli / Modal per {{ form.baseUnitSymbol || 'pcs' }} (Rp)
+              Harga Beli / Modal per {{ form.baseUnitName || form.baseUnitSymbol || 'pcs' }} (Rp)
             </label>
             <input
               v-model="form.openingUnitCost"
               type="number"
               min="0"
               step="50"
-              placeholder="Contoh: 2800 (untuk hitung untung)"
+              :placeholder="sellPreset === 'egg_tray' ? 'Contoh: 1800 per butir' : 'Contoh: 2800 (untuk hitung untung)'"
               :class="inputClass"
             />
+            <p class="mt-1 text-xs text-muted">
+              Untuk menghitung estimasi laba &amp; menjaga agar kasir tidak menjual di bawah modal.
+            </p>
           </div>
 
           <div>
