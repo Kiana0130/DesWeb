@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/network/connectivity_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/ui_feedback.dart';
 import '../../../core/utils/formatters.dart';
 import '../../cart/presentation/cart_controller.dart';
 import '../../receipt/presentation/receipt_screen.dart';
@@ -119,6 +120,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
 
     if (!mounted || result == null) return;
+    PosHaptics.confirm();
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -134,6 +136,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final checkout = context.read<CheckoutController>();
     final result = await checkout.retryPendingCheckout();
     if (!mounted || result == null) return;
+    PosHaptics.confirm();
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -157,7 +160,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Pembayaran & Checkout')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.sm),
         children: [
           if (checkout.hasPendingCheckout) ...[
             Card(
@@ -212,44 +215,40 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ],
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Ringkasan Tagihan Final', style: TextStyle(fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 8),
+                  const Text('Ringkasan Tagihan Final', style: AppText.label),
+                  const SizedBox(height: AppSpacing.xxs),
                   ...cart.items.map(
                     (it) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(
                         children: [
                           Expanded(
                             child: Text(
                               '${it.productName} (${it.qty.toDisplayString()} ${it.unitSymbol})',
-                              style: const TextStyle(fontSize: 13),
+                              style: AppText.bodyMuted.copyWith(color: AppColors.ink),
                             ),
                           ),
                           Text(
                             PosFormatters.rupiah(it.lineSubtotal),
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            style: AppText.priceInline.copyWith(fontSize: 13),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  const Divider(height: 18),
+                  const Divider(height: AppSpacing.sm),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Total Tagihan', style: TextStyle(fontWeight: FontWeight.w800)),
-                      Text(
+                      const Text('Total Tagihan', style: AppText.sectionTitle),
+                      AnimatedPriceText(
                         PosFormatters.rupiah(totalDue),
-                        key: const Key('checkout-total-due'),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.forest,
-                        ),
+                        textKey: const Key('checkout-total-due'),
+                        style: AppText.priceTotal,
                       ),
                     ],
                   ),
@@ -257,13 +256,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.xs),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
                 'Metode Pembayaran (Single / Split)',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                style: AppText.label,
               ),
               TextButton.icon(
                 key: const Key('add-split-payment-btn'),
@@ -280,9 +279,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             final change = row.method == 'CASH' && tendered > amt ? tendered - amt : 0;
 
             return Card(
-              margin: const EdgeInsets.only(bottom: 10),
+              margin: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(AppSpacing.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -291,7 +290,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             initialValue: row.method,
-                            decoration: const InputDecoration(labelText: 'Metode'),
+                            decoration: const InputDecoration(
+                              labelText: 'Metode',
+                              isDense: true,
+                            ),
                             items: const [
                               DropdownMenuItem(value: 'CASH', child: Text('Tunai (CASH)')),
                               DropdownMenuItem(
@@ -305,6 +307,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             ],
                             onChanged: (v) {
                               if (v == null) return;
+                              PosHaptics.tap();
                               setState(() => row.method = v);
                             },
                           ),
@@ -316,32 +319,40 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpacing.xs),
                     TextField(
                       key: Key('payment-amount-$idx'),
                       controller: row.amountCtrl,
                       keyboardType: TextInputType.number,
                       onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(labelText: 'Nominal Pembayaran (Rp)'),
+                      decoration: const InputDecoration(
+                        labelText: 'Nominal Pembayaran (Rp)',
+                        isDense: true,
+                      ),
                     ),
                     if (row.method == 'CASH') ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: AppSpacing.xs),
                       TextField(
                         key: Key('payment-tendered-$idx'),
                         controller: row.tenderedCtrl,
                         keyboardType: TextInputType.number,
                         onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(labelText: 'Uang Tunai Diterima (Rp)'),
+                        decoration: const InputDecoration(
+                          labelText: 'Uang Tunai Diterima (Rp)',
+                          isDense: true,
+                        ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.xs),
                       Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
+                        spacing: AppSpacing.xxs,
+                        runSpacing: AppSpacing.xxs,
                         children: [
                           ActionChip(
                             key: Key('cash-quick-exact-$idx'),
-                            label: const Text('Uang Pas', style: TextStyle(fontSize: 12)),
+                            visualDensity: VisualDensity.compact,
+                            label: const Text('Uang Pas', style: AppText.label),
                             onPressed: () {
+                              PosHaptics.tap();
                               setState(() {
                                 row.tenderedCtrl.text = '$amt';
                               });
@@ -349,11 +360,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           ),
                           for (final denom in const [5000, 10000, 20000, 50000, 100000])
                             ActionChip(
+                              visualDensity: VisualDensity.compact,
                               label: Text(
                                 PosFormatters.rupiah(denom),
-                                style: const TextStyle(fontSize: 12),
+                                style: AppText.label.copyWith(fontFeatures: AppText.tabular),
                               ),
                               onPressed: () {
+                                PosHaptics.tap();
                                 setState(() {
                                   row.tenderedCtrl.text = '$denom';
                                 });
@@ -361,14 +374,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
+                      const SizedBox(height: AppSpacing.xs),
+                      AnimatedPriceText(
                         'Kembalian: ${PosFormatters.rupiah(change)}',
-                        key: Key('payment-change-$idx'),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.brandDark,
-                        ),
+                        textKey: Key('payment-change-$idx'),
+                        style: AppText.priceInline.copyWith(color: AppColors.success),
                       ),
                     ] else ...[
                       const SizedBox(height: 10),
@@ -388,46 +398,57 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             controller: _noteCtrl,
             decoration: const InputDecoration(labelText: 'Catatan Transaksi (opsional)'),
           ),
-          const SizedBox(height: 12),
-          if (diff != 0)
-            Text(
-              diff > 0
-                  ? 'Kurang bayar: ${PosFormatters.rupiah(diff)}'
-                  : 'Kelebihan alokasi pembayaran: ${PosFormatters.rupiah(-diff)} (sesuaikan nominal)',
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.danger,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
           if (checkout.errorMessage != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
             Container(
               key: const Key('checkout-error'),
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               decoration: BoxDecoration(
                 color: AppColors.dangerBg,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Text(
                 checkout.errorMessage!,
-                style: const TextStyle(fontSize: 12, color: AppColors.danger),
+                style: AppText.caption.copyWith(color: AppColors.danger),
               ),
             ),
           ],
-          const SizedBox(height: 16),
-          ElevatedButton(
-            key: const Key('confirm-checkout-btn'),
-            onPressed: conn.isOffline || checkout.isSubmitting || diff != 0 ? null : _submit,
-            child: checkout.isSubmitting
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.2),
-                  )
-                : Text('Selesaikan Transaksi · ${PosFormatters.rupiah(totalDue)}'),
-          ),
+          const SizedBox(height: AppSpacing.md),
         ],
+      ),
+      // Thumb Zone sticky footer: tombol Selesaikan Transaksi selalu siap di ibu jari tanpa scroll
+      bottomNavigationBar: ThumbZoneBar(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (diff != 0) ...[
+              Text(
+                diff > 0
+                    ? 'Kurang bayar: ${PosFormatters.rupiah(diff)}'
+                    : 'Kelebihan alokasi pembayaran: ${PosFormatters.rupiah(-diff)} (sesuaikan nominal)',
+                style: AppText.label.copyWith(color: AppColors.danger),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ],
+            ElevatedButton(
+              key: const Key('confirm-checkout-btn'),
+              onPressed: conn.isOffline || checkout.isSubmitting || diff != 0
+                  ? null
+                  : () {
+                      PosHaptics.tap();
+                      _submit();
+                    },
+              child: checkout.isSubmitting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.2),
+                    )
+                  : Text('Selesaikan Transaksi · ${PosFormatters.rupiah(totalDue)}'),
+            ),
+          ],
+        ),
       ),
     );
   }

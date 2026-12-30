@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/network/connectivity_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/ui_feedback.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../cart/presentation/cart_controller.dart';
@@ -114,20 +115,18 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
             Text(titles[_tabIndex]),
             Text(
               '${auth.session?.user.fullName ?? 'Kasir'} · ${conn.isOnline ? 'Online' : 'Offline'}',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+              style: const TextStyle(fontSize: 12, color: Colors.white70, fontWeight: FontWeight.w500),
             ),
           ],
         ),
         actions: [
           IconButton(
-            onPressed: _openPriceScanner,
-            icon: const Icon(Icons.sell_outlined),
-            tooltip: 'Scan Cek Harga',
-          ),
-          IconButton(
-            onPressed: _openCashierScanner,
+            onPressed: () {
+              PosHaptics.tap();
+              _openCashierScanner();
+            },
             icon: const Icon(Icons.qr_code_scanner),
-            tooltip: 'Scan Kasir',
+            tooltip: 'Scan Kasir Cepat',
           ),
         ],
       ),
@@ -138,11 +137,14 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
               key: const Key('global-offline-banner'),
               width: double.infinity,
               color: AppColors.creamBg,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xs,
+              ),
               child: const Row(
                 children: [
                   Icon(Icons.wifi_off, size: 16, color: AppColors.warning),
-                  SizedBox(width: 8),
+                  SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
                       'Offline · Menampilkan cache lokal. Checkout terkunci hingga online.',
@@ -161,16 +163,20 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
               color: AppColors.dangerBg,
               child: InkWell(
                 onTap: () {
+                  PosHaptics.tap();
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(builder: (_) => const CheckoutScreen()),
                   );
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
                   child: Row(
                     children: [
                       const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 20),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Text(
                           'Ada checkout pending (${PosFormatters.rupiah(checkout.pendingCheckout!.totalAmount)}). Ketuk untuk memulihkan.',
@@ -207,7 +213,12 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
-        onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+        onDestinationSelected: (idx) {
+          if (idx != _tabIndex) {
+            PosHaptics.tap();
+            setState(() => _tabIndex = idx);
+          }
+        },
         destinations: [
           const NavigationDestination(
             icon: Icon(Icons.sell_outlined),

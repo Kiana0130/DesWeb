@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/ui_feedback.dart';
 import '../../../core/utils/decimal_qty.dart';
 import '../../../core/utils/formatters.dart';
 import '../../cart/presentation/cart_controller.dart';
@@ -36,6 +37,7 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
   }
 
   void _selectUnit(CachedProductUnit unit) {
+    PosHaptics.tap();
     setState(() {
       _selectedUnit = unit;
       _qty = DecimalQty.one;
@@ -72,6 +74,7 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
       setState(() => _error = err);
       return;
     }
+    PosHaptics.success();
     Navigator.of(context).pop(true);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

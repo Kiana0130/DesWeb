@@ -80,3 +80,28 @@
     @apply outline-2 outline-offset-2 outline-brand-500;
   }
 }
+
+@layer utilities {
+  .price-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card-interactive {
+    @apply transition-all duration-150 hover:border-brand-300 hover:shadow-card;
+  }
+
+  .press-feedback {
+    @apply transition-transform duration-100 active:scale-[0.98] disabled:active:scale-100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ArrowLeft, ArrowRight, RefreshCw, ShoppingCart, Trash2 } from '@lucide/vue'
 
@@ -10,6 +10,7 @@ import InfoBanner from '@/components/common/InfoBanner.vue'
 import Breadcrumb from '@/components/customer/Breadcrumb.vue'
 import CartItemRow from '@/components/customer/CartItemRow.vue'
 import CartSummary from '@/components/customer/CartSummary.vue'
+import { formatRupiah } from '@/composables/useFormatRupiah'
 import { useToast } from '@/composables/useToast'
 import { useCartStore } from '@/stores/cart'
 import { formatQty } from '@/utils/decimal'
@@ -19,6 +20,13 @@ const toast = useToast()
 
 const confirmClearOpen = ref(false)
 const breadcrumbItems = [{ label: 'Beranda', to: '/' }, { label: 'Keranjang' }]
+const canCheckoutMobile = computed(
+  () =>
+    !cartStore.isEmpty &&
+    cartStore.unavailableLines.length === 0 &&
+    !cartStore.syncing &&
+    !cartStore.syncError,
+)
 
 onMounted(() => {
   if (!cartStore.isEmpty) {
@@ -55,7 +63,7 @@ function confirmClearCart() {
 </script>
 
 <template>
-  <div class="pb-6">
+  <div class="pb-24 lg:pb-6">
     <section class="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-6 sm:pt-8 lg:px-8">
       <Breadcrumb :items="breadcrumbItems" />
 
@@ -165,6 +173,31 @@ function confirmClearCart() {
         </div>
       </div>
     </section>
+
+    <!-- Sticky thumb-zone checkout bar untuk pengguna HP -->
+    <div
+      v-if="!cartStore.isEmpty"
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(16,24,40,0.08)] backdrop-blur lg:hidden"
+    >
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-xs font-medium text-muted">Estimasi Total</p>
+          <p class="price-tabular truncate text-lg font-extrabold text-forest-800">
+            {{ formatRupiah(cartStore.subtotal) }}
+          </p>
+        </div>
+        <BaseButton
+          size="md"
+          :disabled="!canCheckoutMobile"
+          @click="$router.push('/pemesanan')"
+        >
+          Lanjut Pesan
+          <template #icon-right>
+            <ArrowRight class="h-4 w-4" :stroke-width="2" aria-hidden="true" />
+          </template>
+        </BaseButton>
+      </div>
+    </div>
 
     <ConfirmDialog
       v-model="confirmClearOpen"

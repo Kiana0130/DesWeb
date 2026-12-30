@@ -359,8 +359,23 @@ onMounted(async () => {
         {{ productsError }}
       </p>
 
-      <div v-else-if="loadingProducts" class="py-12 text-center text-sm text-muted">
-        Memuat daftar harga toko...
+      <div
+        v-else-if="loadingProducts"
+        class="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+        aria-label="Memuat daftar harga toko"
+      >
+        <div
+          v-for="n in 6"
+          :key="n"
+          class="rounded-2xl border border-line bg-white p-4 shadow-sm"
+        >
+          <div class="h-5 w-2/3 animate-pulse rounded-lg bg-line" />
+          <div class="mt-2 h-3.5 w-1/3 animate-pulse rounded bg-surface" />
+          <div class="mt-4 space-y-2">
+            <div class="h-12 w-full animate-pulse rounded-xl bg-mint-50" />
+            <div class="h-12 w-full animate-pulse rounded-xl bg-mint-50" />
+          </div>
+        </div>
       </div>
 
       <div
@@ -374,17 +389,17 @@ onMounted(async () => {
         <article
           v-for="prod in filteredProducts"
           :key="prod.id"
-          class="flex flex-col justify-between rounded-2xl border border-line bg-white p-4 shadow-sm"
+          class="card-interactive flex flex-col justify-between rounded-2xl border border-line bg-white p-4 shadow-sm"
         >
           <div>
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base font-extrabold text-ink">{{ prod.name }}</h2>
-                <p class="text-xs text-muted">
+                <p class="mt-0.5 text-xs text-muted">
                   {{ prod.category?.name ?? 'Umum' }}
                   <span v-if="prod.stockPools?.[0]">
                     · Sisa stok:
-                    <strong class="text-ink">{{ prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? '0' }}</strong>
+                    <strong class="price-tabular text-ink">{{ prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? '0' }}</strong>
                     {{ prod.stockPools[0].baseUnit }}
                   </span>
                 </p>
@@ -392,7 +407,7 @@ onMounted(async () => {
               <button
                 type="button"
                 title="Masukkan ke Daftar Belanja Kulakan"
-                class="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                class="press-feedback inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 transition-colors hover:bg-sky-100"
                 @click="quickSendToShopping(prod)"
               >
                 <ShoppingBasket class="h-3.5 w-3.5" aria-hidden="true" />
@@ -408,7 +423,7 @@ onMounted(async () => {
               >
                 <div class="min-w-0">
                   <p class="text-xs font-bold text-forest-800">{{ unit.name }}</p>
-                  <p v-if="!unit.isWebVisible" class="text-[10px] font-semibold text-amber-700">
+                  <p v-if="!unit.isWebVisible" class="text-xs font-semibold text-amber-700">
                     Internal (tidak tampil di web)
                   </p>
                 </div>
@@ -418,20 +433,20 @@ onMounted(async () => {
                     v-model="editingUnitPrice"
                     type="number"
                     min="1"
-                    class="h-8 w-24 rounded-lg border border-brand-400 bg-white px-2 text-sm font-bold text-ink"
+                    class="price-tabular h-9 w-28 rounded-lg border border-brand-400 bg-white px-2 text-sm font-bold text-ink"
                     @keyup.enter="saveInlinePrice(prod, unit)"
                   />
                   <button
                     type="button"
                     :disabled="savingPrice"
-                    class="rounded-lg bg-brand-600 p-1.5 text-white hover:bg-brand-700"
+                    class="press-feedback rounded-lg bg-brand-600 p-2 text-white hover:bg-brand-700"
                     @click="saveInlinePrice(prod, unit)"
                   >
                     <Check class="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
-                    class="rounded-lg border border-line bg-white p-1.5 text-muted"
+                    class="press-feedback rounded-lg border border-line bg-white p-2 text-muted"
                     @click="cancelEditPrice"
                   >
                     <X class="h-4 w-4" aria-hidden="true" />
@@ -439,13 +454,13 @@ onMounted(async () => {
                 </div>
 
                 <div v-else class="flex items-center gap-2">
-                  <span class="text-lg font-black text-forest-800">
+                  <span class="price-tabular text-lg font-black text-forest-800">
                     {{ formatRupiah(unit.sellPrice) }}
                   </span>
                   <button
                     type="button"
                     title="Ubah harga jual"
-                    class="rounded-lg border border-line bg-white p-1.5 text-muted hover:border-brand-400 hover:text-forest-700"
+                    class="press-feedback rounded-lg border border-line bg-white p-1.5 text-muted hover:border-brand-400 hover:text-forest-700"
                     @click="startEditPrice(unit)"
                   >
                     <Edit3 class="h-3.5 w-3.5" aria-hidden="true" />
@@ -541,8 +556,14 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div v-if="loadingNotes" class="py-8 text-center text-sm text-muted">
-          Memuat daftar belanja...
+        <div v-if="loadingNotes" class="space-y-3 py-4" aria-label="Memuat daftar belanja">
+          <div v-for="n in 4" :key="n" class="flex items-center justify-between gap-3 py-2">
+            <div class="space-y-2 flex-1">
+              <div class="h-4 w-1/2 animate-pulse rounded bg-line" />
+              <div class="h-3 w-1/3 animate-pulse rounded bg-surface" />
+            </div>
+            <div class="h-8 w-8 animate-pulse rounded-lg bg-surface" />
+          </div>
         </div>
 
         <div v-else-if="filteredNotes.length === 0" class="py-8 text-center text-sm text-muted">
@@ -553,7 +574,8 @@ onMounted(async () => {
           <li
             v-for="item in filteredNotes"
             :key="item.id"
-            class="flex items-center justify-between gap-3 py-3"
+            class="flex items-center justify-between gap-3 py-3 transition-opacity duration-200"
+            :class="item.isBought ? 'opacity-65' : 'opacity-100'"
           >
             <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
               <input

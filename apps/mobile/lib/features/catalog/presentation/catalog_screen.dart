@@ -6,6 +6,7 @@ import '../../../core/errors/api_exception.dart';
 import '../../../core/network/connectivity_service.dart';
 import '../../../core/network/pos_api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/ui_feedback.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../owner_tools/data/owner_catalog_repository.dart';
@@ -170,6 +171,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         isOnline: isOnline,
       );
       if (mounted) {
+        PosHaptics.success();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${product.name} masuk Daftar Belanja (${channel.label}).')),
         );
@@ -274,6 +276,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
 
     if (updated == true && mounted) {
+      PosHaptics.success();
       await _syncAndReload();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -291,94 +294,63 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
     return Column(
       children: [
-        // Bar Pencarian Cepat + Tombol Scan Cek Harga
+        // Bar Pencarian Ringkas (Hierarki bersih tanpa duplikasi tombol scan di atas)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('catalog-search-input'),
-                      controller: _searchCtrl,
-                      onChanged: _onSearchChanged,
-                      decoration: InputDecoration(
-                        hintText: 'Cek harga: mie, roma, kopi, beras, gula...',
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _searchCtrl.text.isNotEmpty
-                            ? IconButton(
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  _loadFromCache();
-                                },
-                                icon: const Icon(Icons.close),
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    key: const Key('catalog-scan-shortcut'),
-                    onPressed: widget.onOpenPriceScanner ?? widget.onOpenCashierScanner,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.forest,
-                      minimumSize: const Size(0, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    icon: const Icon(Icons.qr_code_scanner, size: 20),
-                    label: const Text('Cek Harga'),
-                  ),
-                ],
-              ),
-              if (isOwner && widget.onOpenQuickAddProduct != null) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        key: const Key('owner-quick-add-shortcut'),
-                        onPressed: widget.onOpenQuickAddProduct,
-                        icon: const Icon(Icons.add_box_outlined, size: 18),
-                        label: const Text('Scan / Tambah Barang Baru'),
-                      ),
-                    ),
-                    if (widget.onOpenCashierScanner != null) ...[
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: widget.onOpenCashierScanner,
-                        icon: const Icon(Icons.point_of_sale, size: 18),
-                        label: const Text('Scan Kasir'),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ],
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.xs,
+          ),
+          child: TextField(
+            key: const Key('catalog-search-input'),
+            controller: _searchCtrl,
+            onChanged: _onSearchChanged,
+            decoration: InputDecoration(
+              hintText: 'Cari nama barang: mie, telur, kopi, beras, thinwall...',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _searchCtrl.text.isNotEmpty
+                  ? IconButton(
+                      onPressed: () {
+                        PosHaptics.tap();
+                        _searchCtrl.clear();
+                        _loadFromCache();
+                      },
+                      icon: const Icon(Icons.close),
+                    )
+                  : null,
+            ),
           ),
         ),
         if (connectivity.isOffline || sync.lastSyncAt != null)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xxs,
+            ),
             child: Row(
               children: [
                 Icon(
                   connectivity.isOffline ? Icons.cloud_off : Icons.cloud_done_outlined,
-                  size: 14,
-                  color: connectivity.isOffline ? AppColors.warning : AppColors.brandDark,
+                  size: 16,
+                  color: connectivity.isOffline ? AppColors.warning : AppColors.success,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
                     connectivity.isOffline
-                        ? 'Harga offline · Sync terakhir: ${PosFormatters.witaDateTime(sync.lastSyncAt)}'
+                        ? 'Harga offline · Sync: ${PosFormatters.witaDateTime(sync.lastSyncAt)}'
                         : 'Update harga: ${PosFormatters.witaDateTime(sync.lastSyncAt)}',
-                    style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                    style: AppText.caption,
                   ),
                 ),
                 TextButton(
-                  onPressed: sync.isSyncing ? null : _syncAndReload,
+                  onPressed: sync.isSyncing
+                      ? null
+                      : () {
+                          PosHaptics.tap();
+                          _syncAndReload();
+                        },
                   child: Text(sync.isSyncing ? 'Menyinkron...' : 'Segarkan'),
                 ),
               ],
@@ -389,14 +361,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
             height: 44,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: AppSpacing.xs),
                   child: ChoiceChip(
                     label: const Text('Semua'),
                     selected: _selectedCategoryId == null,
                     onSelected: (_) {
+                      PosHaptics.tap();
                       setState(() => _selectedCategoryId = null);
                       _loadFromCache();
                     },
@@ -404,11 +377,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 ),
                 ..._categories.map(
                   (c) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.only(right: AppSpacing.xs),
                     child: ChoiceChip(
                       label: Text(c.name),
                       selected: _selectedCategoryId == c.id,
                       onSelected: (_) {
+                        PosHaptics.tap();
                         setState(() => _selectedCategoryId = c.id);
                         _loadFromCache();
                       },
@@ -418,40 +392,41 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ],
             ),
           ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.xs),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const SkeletonCardList()
               : _error != null
                   ? Center(
                       child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(_error!, textAlign: TextAlign.center),
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        child: Text(_error!, textAlign: TextAlign.center, style: AppText.body),
                       ),
                     )
                   : _products.isEmpty
                       ? Center(
                           child: Padding(
-                            padding: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.all(AppSpacing.xl),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const Icon(Icons.sell_outlined, size: 48, color: AppColors.muted),
-                                const SizedBox(height: 10),
+                                const SizedBox(height: AppSpacing.sm),
                                 const Text(
                                   'Barang belum ditemukan di daftar harga',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                  style: AppText.sectionTitle,
+                                  textAlign: TextAlign.center,
                                 ),
-                                const SizedBox(height: 6),
+                                const SizedBox(height: AppSpacing.xs),
                                 const Text(
                                   'Tekan Segarkan untuk mengambil daftar harga terbaru dari server.',
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 12, color: AppColors.muted),
+                                  style: AppText.bodyMuted,
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: AppSpacing.md),
                                 Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
+                                  spacing: AppSpacing.xs,
+                                  runSpacing: AppSpacing.xs,
                                   alignment: WrapAlignment.center,
                                   children: [
                                     FilledButton.icon(
@@ -474,18 +449,26 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       : RefreshIndicator(
                           onRefresh: _syncAndReload,
                           child: ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.md,
+                              AppSpacing.xxs,
+                              AppSpacing.md,
+                              AppSpacing.md,
+                            ),
                             itemCount: _products.length,
-                            separatorBuilder: (_, _) => const SizedBox(height: 10),
+                            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
                             itemBuilder: (_, index) {
                               final prod = _products[index];
                               final stockQty = prod.primaryUnit?.cachedAvailableBaseQty;
                               return Card(
                                 child: InkWell(
-                                  borderRadius: BorderRadius.circular(16),
-                                  onTap: () => _openUnitPicker(prod),
+                                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                                  onTap: () {
+                                    PosHaptics.tap();
+                                    _openUnitPicker(prod);
+                                  },
                                   child: Padding(
-                                    padding: const EdgeInsets.all(14),
+                                    padding: const EdgeInsets.all(AppSpacing.md),
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
@@ -496,21 +479,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                               child: Column(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  Text(
-                                                    prod.name,
-                                                    style: const TextStyle(
-                                                      fontSize: 16,
-                                                      fontWeight: FontWeight.w800,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 2),
+                                                  Text(prod.name, style: AppText.cardTitle),
+                                                  const SizedBox(height: AppSpacing.xxs),
                                                   Text(
                                                     '${prod.categoryName ?? 'Umum'}'
                                                     '${stockQty != null ? ' · Sisa stok: ${stockQty.toDisplayString()}' : ''}',
-                                                    style: const TextStyle(
-                                                      fontSize: 12,
-                                                      color: AppColors.muted,
-                                                    ),
+                                                    style: AppText.caption,
                                                   ),
                                                 ],
                                               ),
@@ -520,26 +494,35 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                               children: [
                                                 if (isOwner)
                                                   IconButton(
-                                                    onPressed: () => _openInlineEditPrice(prod),
+                                                    onPressed: () {
+                                                      PosHaptics.tap();
+                                                      _openInlineEditPrice(prod);
+                                                    },
                                                     icon: const Icon(
                                                       Icons.edit_outlined,
                                                       size: 20,
-                                                      color: AppColors.muted,
+                                                      color: AppColors.inkSoft,
                                                     ),
                                                     tooltip: 'Ubah Harga',
                                                   ),
                                                 if (context.read<ShoppingListRepository?>() != null)
                                                   IconButton(
-                                                    onPressed: () => _openQuickAddToShopping(prod),
+                                                    onPressed: () {
+                                                      PosHaptics.tap();
+                                                      _openQuickAddToShopping(prod);
+                                                    },
                                                     icon: const Icon(
                                                       Icons.playlist_add,
                                                       size: 22,
-                                                      color: AppColors.warning,
+                                                      color: AppColors.info,
                                                     ),
                                                     tooltip: 'Masuk Daftar Belanja',
                                                   ),
                                                 IconButton(
-                                                  onPressed: () => _openUnitPicker(prod),
+                                                  onPressed: () {
+                                                    PosHaptics.tap();
+                                                    _openUnitPicker(prod);
+                                                  },
                                                   icon: const Icon(
                                                     Icons.add_shopping_cart,
                                                     color: AppColors.forest,
@@ -550,20 +533,20 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                             ),
                                           ],
                                         ),
-                                        const SizedBox(height: 8),
-                                        // Tampilkan semua harga satuan sekaligus (mis. Sachet + Renteng / Bungkus + Dus)
+                                        const SizedBox(height: AppSpacing.sm),
+                                        // Tampilkan semua harga satuan dengan angka tabular besar mudah dibaca
                                         Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
+                                          spacing: AppSpacing.xs,
+                                          runSpacing: AppSpacing.xs,
                                           children: prod.units.map((u) {
                                             return Container(
                                               padding: const EdgeInsets.symmetric(
-                                                horizontal: 10,
-                                                vertical: 6,
+                                                horizontal: AppSpacing.sm,
+                                                vertical: AppSpacing.xs,
                                               ),
                                               decoration: BoxDecoration(
                                                 color: AppColors.mintBg,
-                                                borderRadius: BorderRadius.circular(10),
+                                                borderRadius: BorderRadius.circular(AppRadius.md),
                                                 border: Border.all(
                                                   color: AppColors.brand.withValues(alpha: 0.45),
                                                 ),
@@ -572,21 +555,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
-                                                  Text(
-                                                    u.name,
-                                                    style: const TextStyle(
-                                                      fontSize: 11,
-                                                      fontWeight: FontWeight.w600,
-                                                      color: AppColors.muted,
-                                                    ),
-                                                  ),
+                                                  Text(u.name, style: AppText.label),
+                                                  const SizedBox(height: 2),
                                                   Text(
                                                     PosFormatters.rupiah(u.sellPrice),
-                                                    style: const TextStyle(
-                                                      fontSize: 15,
-                                                      fontWeight: FontWeight.w900,
-                                                      color: AppColors.forest,
-                                                    ),
+                                                    style: AppText.priceTag,
                                                   ),
                                                 ],
                                               ),
@@ -601,6 +574,40 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             },
                           ),
                         ),
+        ),
+        // Thumb Zone Bar: tombol utama Scan Cek Harga & Tambah Barang tepat di jangkauan ibu jari
+        ThumbZoneBar(
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: FilledButton.icon(
+                  key: const Key('catalog-scan-shortcut'),
+                  onPressed: () {
+                    PosHaptics.tap();
+                    (widget.onOpenPriceScanner ?? widget.onOpenCashierScanner)?.call();
+                  },
+                  icon: const Icon(Icons.qr_code_scanner, size: 20),
+                  label: const Text('Scan Cek Harga'),
+                ),
+              ),
+              if (isOwner && widget.onOpenQuickAddProduct != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton.icon(
+                    key: const Key('owner-quick-add-shortcut'),
+                    onPressed: () {
+                      PosHaptics.tap();
+                      widget.onOpenQuickAddProduct?.call();
+                    },
+                    icon: const Icon(Icons.add_box_outlined, size: 18),
+                    label: const Text('Barang Baru'),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ],
     );

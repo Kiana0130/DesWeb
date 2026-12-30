@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/network/connectivity_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/ui_feedback.dart';
 import '../../../core/utils/decimal_qty.dart';
 import '../../../core/utils/formatters.dart';
 import '../../approval/data/owner_approval_repository.dart';
@@ -364,10 +365,13 @@ class CartScreen extends StatelessWidget {
                           if (!item.allowFractionalQty) ...[
                             IconButton.outlined(
                               visualDensity: VisualDensity.compact,
-                              onPressed: () => cart.updateQuantity(
-                                item.productUnitId,
-                                DecimalQty.fromMilli(item.qty.milliUnits - 1000),
-                              ),
+                              onPressed: () {
+                                PosHaptics.tap();
+                                cart.updateQuantity(
+                                  item.productUnitId,
+                                  DecimalQty.fromMilli(item.qty.milliUnits - 1000),
+                                );
+                              },
                               icon: const Icon(Icons.remove, size: 16),
                             ),
                             InkWell(
@@ -376,16 +380,19 @@ class CartScreen extends StatelessWidget {
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                 child: Text(
                                   '${item.qty.toDisplayString()} ${item.unitSymbol}',
-                                  style: const TextStyle(fontWeight: FontWeight.w800),
+                                  style: AppText.priceInline,
                                 ),
                               ),
                             ),
                             IconButton.outlined(
                               visualDensity: VisualDensity.compact,
-                              onPressed: () => cart.updateQuantity(
-                                item.productUnitId,
-                                DecimalQty.fromMilli(item.qty.milliUnits + 1000),
-                              ),
+                              onPressed: () {
+                                PosHaptics.tap();
+                                cart.updateQuantity(
+                                  item.productUnitId,
+                                  DecimalQty.fromMilli(item.qty.milliUnits + 1000),
+                                );
+                              },
                               icon: const Icon(Icons.add, size: 16),
                             ),
                           ] else
@@ -402,7 +409,7 @@ class CartScreen extends StatelessWidget {
                           const Spacer(),
                           Text(
                             PosFormatters.rupiah(item.lineSubtotal),
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                            style: AppText.priceInline,
                           ),
                         ],
                       ),
@@ -448,28 +455,23 @@ class CartScreen extends StatelessWidget {
             },
           ),
         ),
-        // Bottom summary bar
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: AppColors.line)),
-          ),
+        // Bottom summary bar (Thumb Zone)
+        ThumbZoneBar(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Total Estimasi', style: TextStyle(color: AppColors.muted)),
-                  Text(
+                  const Text('Total Estimasi', style: AppText.bodyMuted),
+                  AnimatedPriceText(
                     PosFormatters.rupiah(validation?.totalAmount ?? cart.estimatedTotalAmount),
-                    key: const Key('cart-total-amount'),
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                    textKey: const Key('cart-total-amount'),
+                    style: AppText.priceTotal,
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               Row(
                 children: [
                   Expanded(
@@ -477,18 +479,24 @@ class CartScreen extends StatelessWidget {
                       key: const Key('validate-cart-btn'),
                       onPressed: connectivity.isOffline || cart.isValidating
                           ? null
-                          : () => cart.validateWithServer(),
+                          : () {
+                              PosHaptics.tap();
+                              cart.validateWithServer();
+                            },
                       child: Text(cart.isValidating ? 'Validasi...' : 'Validasi Server'),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     flex: 2,
                     child: ElevatedButton(
                       key: const Key('proceed-checkout-btn'),
                       onPressed: connectivity.isOffline || cart.isValidating
                           ? null
-                          : () => _proceedToCheckout(context),
+                          : () {
+                              PosHaptics.tap();
+                              _proceedToCheckout(context);
+                            },
                       child: Text(
                         connectivity.isOffline ? 'Checkout Terkunci (Offline)' : 'Lanjut Bayar',
                       ),

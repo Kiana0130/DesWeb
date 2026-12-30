@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/network/connectivity_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/ui_feedback.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../data/shopping_list_repository.dart';
 import '../domain/shopping_note_models.dart';
@@ -175,6 +176,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     );
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
+    PosHaptics.success();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Daftar belanja tersalin! Tinggal tempel (Paste) ke WhatsApp.')),
     );
@@ -201,169 +203,237 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     final pendingCount = _items.where((e) => !e.isBought).length;
     final boughtCount = _items.where((e) => e.isBought).length;
 
-    return Scaffold(
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    key: const Key('shopping-copy-wa-btn'),
-                    onPressed: _copyForWhatsApp,
-                    style: FilledButton.styleFrom(backgroundColor: AppColors.forest),
-                    icon: const Icon(Icons.copy, size: 18),
-                    label: Text('Salin WA ($pendingCount)'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.outlined(
-                  onPressed: _loading ? null : _refresh,
-                  icon: const Icon(Icons.sync),
-                  tooltip: 'Sinkronkan',
-                ),
-                if (isOwner && boughtCount > 0 && isOnline) ...[
-                  const SizedBox(width: 6),
-                  IconButton.outlined(
-                    onPressed: _clearBought,
-                    icon: const Icon(Icons.cleaning_services_outlined),
-                    tooltip: 'Bersihkan yang sudah dibeli',
-                  ),
-                ],
-              ],
-            ),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.xs,
           ),
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$pendingCount belum dibeli · $boughtCount selesai',
+                  style: AppText.label,
+                ),
+              ),
+              IconButton.outlined(
+                onPressed: _loading
+                    ? null
+                    : () {
+                        PosHaptics.tap();
+                        _refresh();
+                      },
+                icon: const Icon(Icons.sync, size: 20),
+                tooltip: 'Sinkronkan',
+              ),
+              if (isOwner && boughtCount > 0 && isOnline) ...[
+                const SizedBox(width: AppSpacing.xs),
+                IconButton.outlined(
+                  onPressed: () {
+                    PosHaptics.tap();
+                    _clearBought();
+                  },
+                  icon: const Icon(Icons.cleaning_services_outlined, size: 20),
+                  tooltip: 'Bersihkan yang sudah dibeli',
+                ),
+              ],
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.xs),
+                child: ChoiceChip(
+                  label: const Text('Semua'),
+                  selected: _filterChannel == null,
+                  onSelected: (_) {
+                    PosHaptics.tap();
+                    setState(() => _filterChannel = null);
+                    _refresh();
+                  },
+                ),
+              ),
+              ...ShoppingSourceChannel.values.map(
+                (ch) => Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.xs),
                   child: ChoiceChip(
-                    label: const Text('Semua'),
-                    selected: _filterChannel == null,
+                    label: Text(ch.label),
+                    selected: _filterChannel == ch,
                     onSelected: (_) {
-                      setState(() => _filterChannel = null);
+                      PosHaptics.tap();
+                      setState(() => _filterChannel = ch);
                       _refresh();
                     },
                   ),
                 ),
-                ...ShoppingSourceChannel.values.map(
-                  (ch) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(ch.label),
-                      selected: _filterChannel == ch,
-                      onSelected: (_) {
-                        setState(() => _filterChannel = ch);
-                        _refresh();
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
-                    ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(_error!)))
-                    : _items.isEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.shopping_basket_outlined, size: 48, color: AppColors.muted),
-                                  const SizedBox(height: 10),
-                                  const Text(
-                                    'Daftar belanja kulakan masih kosong',
-                                    style: TextStyle(fontWeight: FontWeight.w700),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  const Text(
-                                    'Catat barang yang mulai habis untuk dibeli di Bengalon, Sangatta, atau dipesan ke Sales.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(fontSize: 12, color: AppColors.muted),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : RefreshIndicator(
-                            onRefresh: _refresh,
-                            child: ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 84),
-                              itemCount: _items.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 8),
-                              itemBuilder: (_, idx) {
-                                final item = _items[idx];
-                                return Card(
-                                  color: item.isBought ? Colors.grey.shade100 : Colors.white,
-                                  child: CheckboxListTile(
-                                    value: item.isBought,
-                                    controlAffinity: ListTileControlAffinity.leading,
-                                    onChanged: (_) async {
-                                      await context.read<ShoppingListRepository>().toggleBought(
-                                            item: item,
-                                            isOnline: isOnline,
-                                          );
-                                      await _refresh();
-                                    },
-                                    title: Text(
-                                      '${item.itemName} · ${item.qtyLabel}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        decoration: item.isBought
-                                            ? TextDecoration.lineThrough
-                                            : TextDecoration.none,
-                                        color: item.isBought ? AppColors.muted : AppColors.ink,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      '${item.sourceChannel.label}'
-                                      '${item.supplierOrNote != null && item.supplierOrNote!.isNotEmpty ? ' · ${item.supplierOrNote}' : ''}'
-                                      '${item.pendingSync ? ' · Menunggu sinyal' : ''}',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    secondary: isOwner
-                                        ? IconButton(
-                                            icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-                                            onPressed: () async {
-                                              try {
-                                                await context.read<ShoppingListRepository>().deleteNote(item);
-                                                await _refresh();
-                                              } on ApiException catch (e) {
-                                                if (!context.mounted) return;
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(content: Text(e.userMessage)),
-                                                );
-                                              }
-                                            },
-                                          )
-                                        : null,
-                                  ),
-                                );
-                              },
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Expanded(
+          child: _loading
+              ? const SkeletonCardList(itemCount: 4)
+              : _error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: Text(_error!, style: AppText.body),
+                      ),
+                    )
+                  : _items.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.xl),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.shopping_basket_outlined,
+                                  size: 48,
+                                  color: AppColors.muted,
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                const Text(
+                                  'Daftar belanja kulakan masih kosong',
+                                  style: AppText.sectionTitle,
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                const Text(
+                                  'Catat barang yang mulai habis untuk dibeli di Bengalon, Sangatta, atau dipesan ke Sales.',
+                                  textAlign: TextAlign.center,
+                                  style: AppText.bodyMuted,
+                                ),
+                              ],
                             ),
                           ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: _refresh,
+                          child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.md,
+                              AppSpacing.xxs,
+                              AppSpacing.md,
+                              AppSpacing.md,
+                            ),
+                            itemCount: _items.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
+                            itemBuilder: (_, idx) {
+                              final item = _items[idx];
+                              return AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                curve: Curves.easeOutCubic,
+                                decoration: BoxDecoration(
+                                  color: item.isBought ? AppColors.surfaceMuted : Colors.white,
+                                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                                  border: Border.all(
+                                    color: item.pendingSync
+                                        ? AppColors.creamBorder
+                                        : AppColors.line,
+                                  ),
+                                ),
+                                child: CheckboxListTile(
+                                  value: item.isBought,
+                                  controlAffinity: ListTileControlAffinity.leading,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                                  ),
+                                  onChanged: (_) async {
+                                    PosHaptics.tap();
+                                    await context.read<ShoppingListRepository>().toggleBought(
+                                          item: item,
+                                          isOnline: isOnline,
+                                        );
+                                    await _refresh();
+                                  },
+                                  title: Text(
+                                    '${item.itemName} · ${item.qtyLabel}',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      decoration: item.isBought
+                                          ? TextDecoration.lineThrough
+                                          : TextDecoration.none,
+                                      color: item.isBought ? AppColors.muted : AppColors.ink,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${item.sourceChannel.label}'
+                                    '${item.supplierOrNote != null && item.supplierOrNote!.isNotEmpty ? ' · ${item.supplierOrNote}' : ''}'
+                                    '${item.pendingSync ? ' · Menunggu sinyal' : ''}',
+                                    style: item.pendingSync
+                                        ? AppText.caption.copyWith(
+                                            color: AppColors.warning,
+                                            fontWeight: FontWeight.w700,
+                                          )
+                                        : AppText.caption,
+                                  ),
+                                  secondary: isOwner
+                                      ? IconButton(
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                            color: AppColors.danger,
+                                          ),
+                                          onPressed: () async {
+                                            PosHaptics.tap();
+                                            try {
+                                              await context
+                                                  .read<ShoppingListRepository>()
+                                                  .deleteNote(item);
+                                              await _refresh();
+                                            } on ApiException catch (e) {
+                                              if (!context.mounted) return;
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                SnackBar(content: Text(e.userMessage)),
+                                              );
+                                            }
+                                          },
+                                        )
+                                      : null,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+        ),
+        // Thumb Zone Bar: Salin WA + Catat Belanja sejajar rapi di bawah layar (mudah 1 tangan)
+        ThumbZoneBar(
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('shopping-copy-wa-btn'),
+                  onPressed: _copyForWhatsApp,
+                  icon: const Icon(Icons.copy, size: 18),
+                  label: Text('Salin WA ($pendingCount)'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: FilledButton.icon(
+                  key: const Key('shopping-add-fab'),
+                  onPressed: () {
+                    PosHaptics.tap();
+                    _openAddDialog();
+                  },
+                  icon: const Icon(Icons.add, size: 20),
+                  label: const Text('Catat Belanja'),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('shopping-add-fab'),
-        onPressed: _openAddDialog,
-        backgroundColor: AppColors.forest,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Catat Belanja'),
-      ),
+        ),
+      ],
     );
   }
 }

@@ -44,7 +44,7 @@ const sizeClasses = {
     :type="type"
     :disabled="isDisabled"
     :aria-busy="loading ? 'true' : undefined"
-    class="inline-flex shrink-0 items-center justify-center rounded-xl font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60"
+    class="inline-flex shrink-0 items-center justify-center rounded-xl font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100"
     :class="[variantClasses[variant], sizeClasses[size], block ? 'w-full' : '']"
   >
     <span
