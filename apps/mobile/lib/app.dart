@@ -17,6 +17,7 @@ import 'features/device/presentation/pending_device_screen.dart';
 import 'features/history/data/sales_history_repository.dart';
 import 'features/printer/presentation/printer_controller.dart';
 import 'features/receipt/data/receipt_repository.dart';
+import 'features/shopping_list/data/shopping_list_repository.dart';
 import 'features/sync/presentation/sync_controller.dart';
 
 class CahayaMaspulPosApp extends StatelessWidget {
@@ -33,6 +34,7 @@ class CahayaMaspulPosApp extends StatelessWidget {
     required this.checkoutController,
     required this.receiptRepository,
     required this.salesHistoryRepository,
+    this.shoppingListRepository,
     this.printerController,
     this.preferences,
   });
@@ -48,6 +50,7 @@ class CahayaMaspulPosApp extends StatelessWidget {
   final CheckoutController checkoutController;
   final ReceiptRepository receiptRepository;
   final SalesHistoryRepository salesHistoryRepository;
+  final ShoppingListRepository? shoppingListRepository;
   final PrinterController? printerController;
   final AppPreferences? preferences;
 
@@ -62,6 +65,8 @@ class CahayaMaspulPosApp extends StatelessWidget {
         Provider<OwnerApprovalRepository>.value(value: ownerApprovalRepository),
         Provider<ReceiptRepository>.value(value: receiptRepository),
         Provider<SalesHistoryRepository>.value(value: salesHistoryRepository),
+        if (shoppingListRepository != null)
+          Provider<ShoppingListRepository>.value(value: shoppingListRepository!),
         ChangeNotifierProvider<ConnectivityService>.value(value: connectivity),
         ChangeNotifierProvider<AuthController>.value(value: authController),
         ChangeNotifierProvider<SyncController>.value(value: syncController),

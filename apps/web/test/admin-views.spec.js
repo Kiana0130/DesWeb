@@ -34,7 +34,7 @@ describe('Tahap E–I & L — Admin Owner Views (Catalog, Devices Quota, Setting
     // Ensure no direct stock balance mutation field on product payload
     expect(wrapper.find('#product-stock').exists()).toBe(false)
     expect(wrapper.text()).toContain('Satuan Biasa')
-    expect(wrapper.text()).toContain('Eceran + Renteng / Pack / Dus')
+    expect(wrapper.text()).toContain('Telur (3 Satuan)')
 
     await wrapper.find('#pf-name').setValue('Beras 5kg')
     await wrapper.find('input[placeholder="Contoh: 3500"]').setValue('70000')

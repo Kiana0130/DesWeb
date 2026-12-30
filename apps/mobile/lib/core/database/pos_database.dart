@@ -19,7 +19,7 @@ class PosDatabase {
     DatabaseFactory? databaseFactoryOverride,
   }) : _databaseFactory = databaseFactoryOverride;
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String _dbFileName = 'cahaya_maspul_pos_v1.db';
 
   final String? databasePathOverride;
@@ -179,12 +179,37 @@ class PosDatabase {
     ''');
 
     await _createPrinterTablesV2(db);
+    await _createShoppingNotesTableV3(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await _createPrinterTablesV2(db);
     }
+    if (oldVersion < 3) {
+      await _createShoppingNotesTableV3(db);
+    }
+  }
+
+  Future<void> _createShoppingNotesTableV3(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS shopping_notes_cache (
+        id TEXT PRIMARY KEY,
+        product_id TEXT,
+        item_name TEXT NOT NULL,
+        qty_label TEXT NOT NULL,
+        source_channel TEXT NOT NULL DEFAULT 'BENGALON',
+        supplier_or_note TEXT,
+        is_bought INTEGER NOT NULL DEFAULT 0,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        checked_by_name TEXT,
+        pending_sync INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_shopping_notes_cache_status ON shopping_notes_cache (is_bought, source_channel, updated_at DESC)',
+    );
   }
 
   Future<void> _createPrinterTablesV2(Database db) async {

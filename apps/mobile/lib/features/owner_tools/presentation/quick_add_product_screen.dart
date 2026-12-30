@@ -37,6 +37,8 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
   final _wholesaleQtyCtrl = TextEditingController(text: '10');
   final _wholesalePriceCtrl = TextEditingController();
   final _wholesaleBarcodeCtrl = TextEditingController();
+  final _eggHalfPriceCtrl = TextEditingController();
+  final _eggFullPriceCtrl = TextEditingController();
 
   final _openingQtyCtrl = TextEditingController();
   final _openingCostCtrl = TextEditingController();
@@ -44,7 +46,9 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
 
   List<OwnerCategoryOption> _categories = const [];
   String? _selectedCategoryId;
-  bool _includeWholesale = false;
+  // 'single' | 'wholesale' | 'egg'
+  String _sellPreset = 'single';
+  bool _isWebVisible = true;
   bool _loadingCategories = true;
   bool _seedingCategories = false;
   bool _saving = false;
@@ -73,6 +77,8 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
     _wholesaleQtyCtrl.dispose();
     _wholesalePriceCtrl.dispose();
     _wholesaleBarcodeCtrl.dispose();
+    _eggHalfPriceCtrl.dispose();
+    _eggFullPriceCtrl.dispose();
     _openingQtyCtrl.dispose();
     _openingCostCtrl.dispose();
     _newCatCtrl.dispose();
@@ -186,25 +192,38 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
 
   void _applyShortcut(String kind) {
     setState(() {
-      _includeWholesale = true;
+      _sellPreset = 'wholesale';
       if (kind == 'renteng') {
         _baseUnitNameCtrl.text = 'Sachet';
         _baseUnitSymbolCtrl.text = 'sct';
         _wholesaleNameCtrl.text = 'Renteng';
         _wholesaleSymbolCtrl.text = 'rtg';
         _wholesaleQtyCtrl.text = '10';
-      } else if (kind == 'dus') {
+      } else if (kind == 'dus_mie') {
         _baseUnitNameCtrl.text = 'Bungkus';
         _baseUnitSymbolCtrl.text = 'bks';
         _wholesaleNameCtrl.text = 'Dus';
         _wholesaleSymbolCtrl.text = 'dus';
         _wholesaleQtyCtrl.text = '40';
-      } else if (kind == 'pack') {
+      } else if (kind == 'dus_minuman') {
+        _baseUnitNameCtrl.text = 'Gelas / Botol';
+        _baseUnitSymbolCtrl.text = 'pcs';
+        _wholesaleNameCtrl.text = 'Dus';
+        _wholesaleSymbolCtrl.text = 'dus';
+        _wholesaleQtyCtrl.text = '24';
+      } else if (kind == 'box_jajan') {
         _baseUnitNameCtrl.text = 'Pcs';
         _baseUnitSymbolCtrl.text = 'pcs';
-        _wholesaleNameCtrl.text = 'Pack';
-        _wholesaleSymbolCtrl.text = 'pack';
-        _wholesaleQtyCtrl.text = '5';
+        _wholesaleNameCtrl.text = 'Box';
+        _wholesaleSymbolCtrl.text = 'box';
+        _wholesaleQtyCtrl.text = '12';
+      } else if (kind == 'slop_rokok') {
+        _baseUnitNameCtrl.text = 'Bungkus';
+        _baseUnitSymbolCtrl.text = 'bks';
+        _wholesaleNameCtrl.text = 'Slop';
+        _wholesaleSymbolCtrl.text = 'slop';
+        _wholesaleQtyCtrl.text = '10';
+        _isWebVisible = false;
       }
     });
   }
@@ -220,7 +239,7 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
       return;
     }
     if (catId == null || catId.isEmpty) {
-      setState(() => _error = 'Pilih kategori dulu (atau klik Isi 7 Kategori Sembako).');
+      setState(() => _error = 'Pilih kategori dulu (atau klik Isi 12 Kategori Toko).');
       return;
     }
     if (basePrice <= 0) {
@@ -230,7 +249,16 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
 
     int? wQty;
     int? wPrice;
-    if (_includeWholesale) {
+    int? eggHalf;
+    int? eggFull;
+    if (_sellPreset == 'egg') {
+      eggHalf = int.tryParse(_eggHalfPriceCtrl.text.trim());
+      eggFull = int.tryParse(_eggFullPriceCtrl.text.trim()) ?? 0;
+      if (eggFull <= 0) {
+        setState(() => _error = 'Harga 1 Rak Telur (30 butir) wajib lebih dari Rp0.');
+        return;
+      }
+    } else if (_sellPreset == 'wholesale') {
       wQty = int.tryParse(_wholesaleQtyCtrl.text.trim()) ?? 0;
       wPrice = int.tryParse(_wholesalePriceCtrl.text.trim()) ?? 0;
       if (_wholesaleNameCtrl.text.trim().isEmpty || wQty <= 1 || wPrice <= 0) {
@@ -256,7 +284,11 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
             _baseUnitSymbolCtrl.text.trim().isEmpty ? 'pcs' : _baseUnitSymbolCtrl.text.trim(),
         baseSellPrice: basePrice,
         baseBarcode: _baseBarcodeCtrl.text.trim(),
-        includeWholesale: _includeWholesale,
+        isWebVisible: _isWebVisible,
+        isEggTrayPreset: _sellPreset == 'egg',
+        eggHalfTrayPrice: eggHalf,
+        eggFullTrayPrice: eggFull,
+        includeWholesale: _sellPreset == 'wholesale',
         wholesaleName: _wholesaleNameCtrl.text.trim(),
         wholesaleSymbol: _wholesaleSymbolCtrl.text.trim(),
         wholesaleQtyInside: wQty,
@@ -406,7 +438,7 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Text(
-                        'Belum ada kategori. Buat otomatis 7 kategori sembako standar sekarang:',
+                        'Belum ada kategori. Buat otomatis 12 kategori sesuai isi toko kamu:',
                         style: TextStyle(fontSize: 12, color: AppColors.warning),
                       ),
                     ),
@@ -417,7 +449,7 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
                           child: FilledButton.icon(
                             onPressed: _seedingCategories ? null : _seedStandardCategories,
                             icon: const Icon(Icons.auto_awesome, size: 18),
-                            label: Text(_seedingCategories ? 'Membuat...' : 'Isi 7 Kategori Sembako'),
+                            label: Text(_seedingCategories ? 'Membuat...' : 'Isi 12 Kategori Toko'),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -466,30 +498,48 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                   ),
                   const SizedBox(height: 8),
-                  SegmentedButton<bool>(
+                  SegmentedButton<String>(
                     segments: const [
-                      ButtonSegment(value: false, label: Text('Satuan Biasa')),
-                      ButtonSegment(value: true, label: Text('Eceran + Renteng/Dus')),
+                      ButtonSegment(value: 'single', label: Text('Biasa')),
+                      ButtonSegment(value: 'wholesale', label: Text('+ Grosir')),
+                      ButtonSegment(value: 'egg', label: Text('Telur')),
                     ],
-                    selected: {_includeWholesale},
-                    onSelectionChanged: (s) => setState(() => _includeWholesale = s.first),
+                    selected: {_sellPreset},
+                    onSelectionChanged: (s) {
+                      setState(() {
+                        _sellPreset = s.first;
+                        if (_sellPreset == 'egg') {
+                          _baseUnitNameCtrl.text = 'Butir';
+                          _baseUnitSymbolCtrl.text = 'btr';
+                        }
+                      });
+                    },
                   ),
-                  if (_includeWholesale) ...[
+                  if (_sellPreset == 'wholesale') ...[
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
+                      runSpacing: 6,
                       children: [
                         ActionChip(
-                          label: const Text('Kopi (Renteng 10)', style: TextStyle(fontSize: 12)),
+                          label: const Text('Kopi / Bumbu (Renteng 10)', style: TextStyle(fontSize: 12)),
                           onPressed: () => _applyShortcut('renteng'),
                         ),
                         ActionChip(
                           label: const Text('Mie (Dus 40)', style: TextStyle(fontSize: 12)),
-                          onPressed: () => _applyShortcut('dus'),
+                          onPressed: () => _applyShortcut('dus_mie'),
                         ),
                         ActionChip(
-                          label: const Text('Pack isi 5', style: TextStyle(fontSize: 12)),
-                          onPressed: () => _applyShortcut('pack'),
+                          label: const Text('Minuman (Dus 24)', style: TextStyle(fontSize: 12)),
+                          onPressed: () => _applyShortcut('dus_minuman'),
+                        ),
+                        ActionChip(
+                          label: const Text('Wafer / Jajan (Box 12)', style: TextStyle(fontSize: 12)),
+                          onPressed: () => _applyShortcut('box_jajan'),
+                        ),
+                        ActionChip(
+                          label: const Text('Rokok (Slop 10)', style: TextStyle(fontSize: 12)),
+                          onPressed: () => _applyShortcut('slop_rokok'),
                         ),
                       ],
                     ),
@@ -519,16 +569,49 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
                     controller: _baseSellPriceCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      labelText: _includeWholesale
-                          ? 'Harga Eceran (Rp) *'
-                          : 'Harga Jual (Rp) *',
+                      labelText: _sellPreset == 'single'
+                          ? 'Harga Jual (Rp) *'
+                          : 'Harga Eceran (Rp) *',
                       hintText: 'Contoh: 3500',
                     ),
                   ),
-                  if (_includeWholesale) ...[
+                  if (_sellPreset == 'egg') ...[
                     const Divider(height: 22),
                     const Text(
-                      'Harga Grosir (Renteng / Pack / Dus)',
+                      'Harga Telur per Rak',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _eggHalfPriceCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: '1/2 Rak (15 btr)',
+                              hintText: 'Opsional',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _eggFullPriceCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: '1 Rak (30 btr) *',
+                              hintText: 'Contoh: 58000',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (_sellPreset == 'wholesale') ...[
+                    const Divider(height: 22),
+                    const Text(
+                      'Harga Grosir (Renteng / Box / Dus / Slop)',
                       style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                     ),
                     const SizedBox(height: 8),
@@ -621,6 +704,20 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Tampilkan di Website Pelanggan',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'Matikan untuk barang seperti Rokok agar hanya muncul di Cek Harga & Kasir.',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                    value: _isWebVisible,
+                    onChanged: (v) => setState(() => _isWebVisible = v),
                   ),
                 ],
               ),

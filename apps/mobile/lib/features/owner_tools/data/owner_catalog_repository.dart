@@ -45,13 +45,18 @@ class OwnerCatalogRepository {
       DecimalQty.parseOrZero(value.clamp(0, 999999999).toStringAsFixed(3));
 
   static const List<Map<String, Object>> standardGroceryCategories = [
-    {'name': 'Mie & Makanan Instan', 'slug': 'mie-makanan-instan', 'sortOrder': 1},
-    {'name': 'Beras & Gula', 'slug': 'beras-gula', 'sortOrder': 2},
-    {'name': 'Minyak & Bahan Dapur', 'slug': 'minyak-bahan-dapur', 'sortOrder': 3},
-    {'name': 'Kopi, Teh & Minuman', 'slug': 'kopi-teh-minuman', 'sortOrder': 4},
-    {'name': 'Biskuit & Kue', 'slug': 'biskuit-kue', 'sortOrder': 5},
-    {'name': 'Jajanan & Snack', 'slug': 'jajanan-snack', 'sortOrder': 6},
-    {'name': 'Kebutuhan Rumah & Sabun', 'slug': 'kebutuhan-rumah', 'sortOrder': 7},
+    {'name': 'Beras, Gula, Minyak & Tepung', 'slug': 'beras-gula-minyak-tepung', 'sortOrder': 1},
+    {'name': 'Telur', 'slug': 'telur', 'sortOrder': 2},
+    {'name': 'Mie Instan & Pop Mie', 'slug': 'mie-instan-pop-mie', 'sortOrder': 3},
+    {'name': 'Minuman & Es Krim', 'slug': 'minuman-es-krim', 'sortOrder': 4},
+    {'name': 'Kopi & Minuman Sachet', 'slug': 'kopi-minuman-sachet', 'sortOrder': 5},
+    {'name': 'Biskuit, Wafer & Kue', 'slug': 'biskuit-wafer-kue', 'sortOrder': 6},
+    {'name': 'Jajanan, Permen & Roti', 'slug': 'jajanan-permen-roti', 'sortOrder': 7},
+    {'name': 'Bumbu, Saus & Bahan Kue', 'slug': 'bumbu-saus-bahan-kue', 'sortOrder': 8},
+    {'name': 'Plastik, Thinwall & Kemasan', 'slug': 'plastik-thinwall-kemasan', 'sortOrder': 9},
+    {'name': 'Popok & Pembalut', 'slug': 'popok-pembalut', 'sortOrder': 10},
+    {'name': 'Sabun, Kebersihan & Obat Nyamuk', 'slug': 'sabun-kebersihan-obat-nyamuk', 'sortOrder': 11},
+    {'name': 'Rokok & Serba-serbi', 'slug': 'rokok-serba-serbi', 'sortOrder': 12},
   ];
 
   static String sanitizeSlug(String raw) {
@@ -118,6 +123,10 @@ class OwnerCatalogRepository {
     required String baseUnitSymbol,
     required int baseSellPrice,
     String? baseBarcode,
+    bool isWebVisible = true,
+    bool isEggTrayPreset = false,
+    int? eggHalfTrayPrice,
+    int? eggFullTrayPrice,
     bool includeWholesale = false,
     String? wholesaleName,
     String? wholesaleSymbol,
@@ -140,7 +149,7 @@ class OwnerCatalogRepository {
         'originalPrice': null,
         'allowFractionalQty': false,
         'isDefaultWebUnit': true,
-        'isWebVisible': true,
+        'isWebVisible': isWebVisible,
         if (baseBarcode != null && baseBarcode.trim().isNotEmpty)
           'codes': [
             {'codeType': 'FACTORY_BARCODE', 'code': baseBarcode.trim()},
@@ -148,7 +157,34 @@ class OwnerCatalogRepository {
       },
     ];
 
-    if (includeWholesale &&
+    if (isEggTrayPreset) {
+      if (eggHalfTrayPrice != null && eggHalfTrayPrice > 0) {
+        units.add({
+          'stockPoolIndex': 0,
+          'name': '1/2 Rak (15 butir)',
+          'unitSymbol': '1/2rak',
+          'deductionQty': '15.000',
+          'sellPrice': eggHalfTrayPrice,
+          'originalPrice': null,
+          'allowFractionalQty': false,
+          'isDefaultWebUnit': false,
+          'isWebVisible': isWebVisible,
+        });
+      }
+      if (eggFullTrayPrice != null && eggFullTrayPrice > 0) {
+        units.add({
+          'stockPoolIndex': 0,
+          'name': '1 Rak (30 butir)',
+          'unitSymbol': 'rak',
+          'deductionQty': '30.000',
+          'sellPrice': eggFullTrayPrice,
+          'originalPrice': null,
+          'allowFractionalQty': false,
+          'isDefaultWebUnit': false,
+          'isWebVisible': isWebVisible,
+        });
+      }
+    } else if (includeWholesale &&
         wholesaleName != null &&
         wholesaleQtyInside != null &&
         wholesaleQtyInside > 1 &&
@@ -166,7 +202,7 @@ class OwnerCatalogRepository {
         'originalPrice': null,
         'allowFractionalQty': false,
         'isDefaultWebUnit': false,
-        'isWebVisible': true,
+        'isWebVisible': isWebVisible,
         if (wholesaleBarcode != null && wholesaleBarcode.trim().isNotEmpty)
           'codes': [
             {'codeType': 'FACTORY_BARCODE', 'code': wholesaleBarcode.trim()},

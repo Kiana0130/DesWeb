@@ -20,6 +20,7 @@ import { PaymentsModule } from './payments/payments.module.js';
 import { PosModule } from './pos/pos.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { ShoppingNotesModule } from './shopping-notes/shopping-notes.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
 import { WebOrdersModule } from './web-orders/web-orders.module.js';
@@ -50,6 +51,7 @@ import { WebOrdersModule } from './web-orders/web-orders.module.js';
     PosModule,
     WebOrdersModule,
     ReportsModule,
+    ShoppingNotesModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

@@ -122,6 +122,21 @@ class PosApiClient {
     );
   }
 
+  Future<ApiResponse> delete(
+    String path, {
+    bool includeAuth = true,
+    bool includeDeviceId = true,
+    bool allowRefresh = true,
+  }) {
+    return _request(
+      method: 'DELETE',
+      path: path,
+      includeAuth: includeAuth,
+      includeDeviceId: includeDeviceId,
+      allowRefresh: allowRefresh,
+    );
+  }
+
   Future<ApiResponse> postMultipartFile(
     String path, {
     required String fieldName,

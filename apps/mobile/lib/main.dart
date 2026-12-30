@@ -24,6 +24,7 @@ import 'features/printer/data/printer_repository.dart';
 import 'features/printer/data/usb_wired_printer_driver.dart';
 import 'features/printer/presentation/printer_controller.dart';
 import 'features/receipt/data/receipt_repository.dart';
+import 'features/shopping_list/data/shopping_list_repository.dart';
 import 'features/sync/data/catalog_sync_repository.dart';
 import 'features/sync/presentation/sync_controller.dart';
 
@@ -79,6 +80,7 @@ Future<void> main() async {
 
   final receiptRepository = ReceiptRepository(apiClient: apiClient);
   final salesHistoryRepository = SalesHistoryRepository(apiClient: apiClient);
+  final shoppingListRepository = ShoppingListRepository(database: database, apiClient: apiClient);
 
   final printerRepository = PrinterRepository(database: database);
   final printerController = PrinterController(
@@ -108,6 +110,7 @@ Future<void> main() async {
       checkoutController: checkoutController,
       receiptRepository: receiptRepository,
       salesHistoryRepository: salesHistoryRepository,
+      shoppingListRepository: shoppingListRepository,
       printerController: printerController,
       preferences: preferences,
     ),

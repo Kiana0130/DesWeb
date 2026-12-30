@@ -20,6 +20,7 @@ import DevicesManagementView from '@/views/admin/DevicesManagementView.vue'
 import InventoryManagementView from '@/views/admin/InventoryManagementView.vue'
 import OrdersManagementView from '@/views/admin/OrdersManagementView.vue'
 import PosSalesView from '@/views/admin/PosSalesView.vue'
+import PriceCheckView from '@/views/admin/PriceCheckView.vue'
 import ProductsManagementView from '@/views/admin/ProductsManagementView.vue'
 import PurchasesManagementView from '@/views/admin/PurchasesManagementView.vue'
 import ReportsDashboardView from '@/views/admin/ReportsDashboardView.vue'
@@ -95,6 +96,12 @@ export const routes = [
         name: 'admin-dashboard',
         component: DashboardView,
         meta: { title: 'Dashboard' },
+      },
+      {
+        path: 'cek-harga',
+        name: 'admin-price-check',
+        component: PriceCheckView,
+        meta: { title: 'Cek Harga & Belanja Kulakan' },
       },
       {
         path: 'kategori',

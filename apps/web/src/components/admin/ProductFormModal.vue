@@ -11,13 +11,18 @@ import { toDecimal3String } from '@/utils/decimal'
 import { sanitizeSlug } from '@/utils/schemas'
 
 const STANDARD_GROCERY_CATEGORIES = [
-  { name: 'Mie & Makanan Instan', slug: 'mie-makanan-instan', sortOrder: 1 },
-  { name: 'Beras & Gula', slug: 'beras-gula', sortOrder: 2 },
-  { name: 'Minyak & Bahan Dapur', slug: 'minyak-bahan-dapur', sortOrder: 3 },
-  { name: 'Kopi, Teh & Minuman', slug: 'kopi-teh-minuman', sortOrder: 4 },
-  { name: 'Biskuit & Kue', slug: 'biskuit-kue', sortOrder: 5 },
-  { name: 'Jajanan & Snack', slug: 'jajanan-snack', sortOrder: 6 },
-  { name: 'Kebutuhan Rumah & Sabun', slug: 'kebutuhan-rumah', sortOrder: 7 },
+  { name: 'Beras, Gula, Minyak & Tepung', slug: 'beras-gula-minyak-tepung', sortOrder: 1 },
+  { name: 'Telur', slug: 'telur', sortOrder: 2 },
+  { name: 'Mie Instan & Pop Mie', slug: 'mie-instan-pop-mie', sortOrder: 3 },
+  { name: 'Minuman & Es Krim', slug: 'minuman-es-krim', sortOrder: 4 },
+  { name: 'Kopi & Minuman Sachet', slug: 'kopi-minuman-sachet', sortOrder: 5 },
+  { name: 'Biskuit, Wafer & Kue', slug: 'biskuit-wafer-kue', sortOrder: 6 },
+  { name: 'Jajanan, Permen & Roti', slug: 'jajanan-permen-roti', sortOrder: 7 },
+  { name: 'Bumbu, Saus & Bahan Kue', slug: 'bumbu-saus-bahan-kue', sortOrder: 8 },
+  { name: 'Plastik, Thinwall & Kemasan', slug: 'plastik-thinwall-kemasan', sortOrder: 9 },
+  { name: 'Popok & Pembalut', slug: 'popok-pembalut', sortOrder: 10 },
+  { name: 'Sabun, Kebersihan & Obat Nyamuk', slug: 'sabun-kebersihan-obat-nyamuk', sortOrder: 11 },
+  { name: 'Rokok & Serba-serbi', slug: 'rokok-serba-serbi', sortOrder: 12 },
 ]
 
 const props = defineProps({
@@ -44,7 +49,7 @@ const localExtraCategories = ref([])
 const selectedPhotoFile = ref(null)
 const selectedPhotoPreview = ref('')
 
-// Preset sederhana: 'single' (Satuan Biasa) | 'retail_wholesale' (Eceran + Renteng/Pack/Dus)
+// Preset sederhana: 'single' | 'retail_wholesale' | 'egg_tray' (Telur: Butir + 1/2 Rak + 1 Rak)
 const sellPreset = ref('single')
 
 const isEdit = computed(() => Boolean(props.product))
@@ -65,6 +70,7 @@ const form = reactive({
   stockMode: 'SHARED',
   isFeatured: false,
   isActive: true,
+  isWebVisible: true,
   // Mode mudah: stok awal + modal + batas stok
   openingQty: '',
   openingUnitCost: '',
@@ -81,6 +87,9 @@ const form = reactive({
   wholesaleQtyInside: '10',
   wholesaleSellPrice: '',
   wholesaleBarcode: '',
+  // Khusus preset telur (Butir + 1/2 Rak 15 + 1 Rak 30)
+  eggHalfTrayPrice: '',
+  eggFullTrayPrice: '',
   // Opsi lanjutan (mode SEPARATE / multi-unit kustom)
   stockPools: [],
   units: [],
@@ -127,6 +136,7 @@ function initForm() {
   form.stockMode = 'SHARED'
   form.isFeatured = false
   form.isActive = true
+  form.isWebVisible = true
   form.openingQty = ''
   form.openingUnitCost = ''
   form.minStockQty = '5'
@@ -140,6 +150,8 @@ function initForm() {
   form.wholesaleQtyInside = '10'
   form.wholesaleSellPrice = ''
   form.wholesaleBarcode = ''
+  form.eggHalfTrayPrice = ''
+  form.eggFullTrayPrice = ''
   form.stockPools = [
     { name: 'Stok Utama', baseUnit: 'pcs', minStockQty: '5', targetStockQty: '20' },
   ]
@@ -190,19 +202,38 @@ function applyWholesaleShortcut(kind) {
     form.wholesaleName = 'Renteng'
     form.wholesaleSymbol = 'rtg'
     form.wholesaleQtyInside = '10'
-  } else if (kind === 'dus') {
+  } else if (kind === 'dus_mie') {
     form.baseUnitName = 'Bungkus'
     form.baseUnitSymbol = 'bks'
     form.wholesaleName = 'Dus'
     form.wholesaleSymbol = 'dus'
     form.wholesaleQtyInside = '40'
-  } else if (kind === 'pack') {
+  } else if (kind === 'dus_minuman') {
+    form.baseUnitName = 'Gelas / Botol'
+    form.baseUnitSymbol = 'pcs'
+    form.wholesaleName = 'Dus'
+    form.wholesaleSymbol = 'dus'
+    form.wholesaleQtyInside = '24'
+  } else if (kind === 'box_jajan') {
     form.baseUnitName = 'Pcs'
     form.baseUnitSymbol = 'pcs'
-    form.wholesaleName = 'Pack'
-    form.wholesaleSymbol = 'pack'
-    form.wholesaleQtyInside = '5'
+    form.wholesaleName = 'Box'
+    form.wholesaleSymbol = 'box'
+    form.wholesaleQtyInside = '12'
+  } else if (kind === 'slop_rokok') {
+    form.baseUnitName = 'Bungkus'
+    form.baseUnitSymbol = 'bks'
+    form.wholesaleName = 'Slop'
+    form.wholesaleSymbol = 'slop'
+    form.wholesaleQtyInside = '10'
+    form.isWebVisible = false
   }
+}
+
+function selectEggPreset() {
+  sellPreset.value = 'egg_tray'
+  form.baseUnitName = 'Butir'
+  form.baseUnitSymbol = 'btr'
 }
 
 function onPhotoChange(event) {
@@ -353,14 +384,44 @@ function buildSimpleCreatePayload() {
       originalPrice: null,
       allowFractionalQty: false,
       isDefaultWebUnit: true,
-      isWebVisible: true,
+      isWebVisible: Boolean(form.isWebVisible),
       ...(form.baseBarcode.trim()
         ? { codes: [{ codeType: 'FACTORY_BARCODE', code: form.baseBarcode.trim() }] }
         : {}),
     },
   ]
 
-  if (sellPreset.value === 'retail_wholesale') {
+  if (sellPreset.value === 'egg_tray') {
+    const halfPrice = Math.trunc(Number(form.eggHalfTrayPrice))
+    const fullPrice = Math.trunc(Number(form.eggFullTrayPrice))
+    if (Number.isInteger(halfPrice) && halfPrice > 0) {
+      units.push({
+        stockPoolIndex: 0,
+        name: '1/2 Rak (15 butir)',
+        unitSymbol: '1/2rak',
+        deductionQty: '15.000',
+        sellPrice: halfPrice,
+        originalPrice: null,
+        allowFractionalQty: false,
+        isDefaultWebUnit: false,
+        isWebVisible: Boolean(form.isWebVisible),
+      })
+    }
+    if (!Number.isInteger(fullPrice) || fullPrice <= 0) {
+      throw new Error('Harga 1 Rak Telur (30 butir) wajib diisi.')
+    }
+    units.push({
+      stockPoolIndex: 0,
+      name: '1 Rak (30 butir)',
+      unitSymbol: 'rak',
+      deductionQty: '30.000',
+      sellPrice: fullPrice,
+      originalPrice: null,
+      allowFractionalQty: false,
+      isDefaultWebUnit: false,
+      isWebVisible: Boolean(form.isWebVisible),
+    })
+  } else if (sellPreset.value === 'retail_wholesale') {
     const wholesaleName = form.wholesaleName.trim()
     const wholesaleSymbol = form.wholesaleSymbol.trim() || wholesaleName.toLowerCase().slice(0, 8)
     const qtyInside = Number(form.wholesaleQtyInside)
@@ -382,7 +443,7 @@ function buildSimpleCreatePayload() {
       originalPrice: null,
       allowFractionalQty: false,
       isDefaultWebUnit: false,
-      isWebVisible: true,
+      isWebVisible: Boolean(form.isWebVisible),
       ...(form.wholesaleBarcode.trim()
         ? { codes: [{ codeType: 'FACTORY_BARCODE', code: form.wholesaleBarcode.trim() }] }
         : {}),
@@ -588,7 +649,7 @@ async function handleSubmit() {
                 @click="handleSeedStandardCategories"
               >
                 <Sparkles class="h-3.5 w-3.5" aria-hidden="true" />
-                {{ seedingCategories ? 'Membuat...' : 'Isi 7 Kategori Sembako' }}
+                {{ seedingCategories ? 'Membuat...' : 'Isi 12 Kategori Toko' }}
               </button>
               <button
                 type="button"
@@ -605,8 +666,8 @@ async function handleSubmit() {
             v-if="availableCategories.length === 0"
             class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
           >
-            Belum ada kategori di toko. Klik <strong>Isi 7 Kategori Sembako</strong> untuk membuat
-            kategori otomatis, atau klik <strong>+ Kategori Baru</strong> di atas.
+            Belum ada kategori di toko. Klik <strong>Isi 12 Kategori Toko</strong> untuk membuat
+            kategori otomatis sesuai isi toko, atau klik <strong>+ Kategori Baru</strong> di atas.
           </div>
 
           <select
@@ -655,7 +716,7 @@ async function handleSubmit() {
             </p>
           </div>
 
-          <div class="grid gap-2 sm:grid-cols-2">
+          <div class="grid gap-2 sm:grid-cols-3">
             <button
               type="button"
               class="rounded-xl border p-3 text-left transition-colors"
@@ -667,7 +728,7 @@ async function handleSubmit() {
               @click="sellPreset = 'single'"
             >
               <p class="text-sm font-bold">Satuan Biasa</p>
-              <p class="text-xs text-muted">Gula 1 kg, Beras 5/10/20/25 kg, Roma Kelapa, minuman</p>
+              <p class="text-xs text-muted">Gula 1 kg, Beras, Tepung, MamyPoko, Thinwall</p>
             </button>
 
             <button
@@ -680,8 +741,22 @@ async function handleSubmit() {
               "
               @click="sellPreset = 'retail_wholesale'"
             >
-              <p class="text-sm font-bold">Eceran + Renteng / Pack / Dus</p>
-              <p class="text-xs text-muted">Kopi sachet &amp; renteng, Mie bungkus &amp; dus, Telur</p>
+              <p class="text-sm font-bold">Eceran + Renteng / Box / Dus / Slop</p>
+              <p class="text-xs text-muted">Kopi, Mie, Minuman Dus, Wafer Box, Rokok</p>
+            </button>
+
+            <button
+              type="button"
+              class="rounded-xl border p-3 text-left transition-colors"
+              :class="
+                sellPreset === 'egg_tray'
+                  ? 'border-brand-500 bg-brand-50 text-forest-900'
+                  : 'border-line bg-white text-ink hover:bg-mint-50'
+              "
+              @click="selectEggPreset"
+            >
+              <p class="text-sm font-bold">Telur (3 Satuan)</p>
+              <p class="text-xs text-muted">Butir + 1/2 Rak (15) + 1 Rak (30)</p>
             </button>
           </div>
 
@@ -693,21 +768,35 @@ async function handleSubmit() {
               class="rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand-400"
               @click="applyWholesaleShortcut('renteng')"
             >
-              Kopi (Sachet + Renteng isi 10)
+              Kopi / Bumbu (Renteng 10)
             </button>
             <button
               type="button"
               class="rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand-400"
-              @click="applyWholesaleShortcut('dus')"
+              @click="applyWholesaleShortcut('dus_mie')"
             >
-              Mie Instan (Bungkus + Dus isi 40)
+              Mie Instan (Dus 40)
             </button>
             <button
               type="button"
               class="rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand-400"
-              @click="applyWholesaleShortcut('pack')"
+              @click="applyWholesaleShortcut('dus_minuman')"
             >
-              Pack isi 5
+              Minuman (Dus 24)
+            </button>
+            <button
+              type="button"
+              class="rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand-400"
+              @click="applyWholesaleShortcut('box_jajan')"
+            >
+              Wafer / Jajan (Box 12)
+            </button>
+            <button
+              type="button"
+              class="rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand-400"
+              @click="applyWholesaleShortcut('slop_rokok')"
+            >
+              Rokok (Bungkus + Slop 10)
             </button>
           </div>
 
@@ -762,13 +851,51 @@ async function handleSubmit() {
             </div>
           </div>
 
-          <!-- Input Harga Grosir (Renteng / Pack / Dus) -->
+          <!-- Input Harga Telur 1/2 Rak & 1 Rak -->
+          <div
+            v-if="sellPreset === 'egg_tray'"
+            class="rounded-xl border border-brand-200 bg-white p-3.5"
+          >
+            <p class="mb-2.5 text-xs font-bold tracking-wide text-forest-700 uppercase">
+              2. Harga Telur per 1/2 Rak (15 butir) &amp; 1 Rak (30 butir)
+            </p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-ink-soft">
+                  Harga 1/2 Rak / 15 butir (Rp, opsional)
+                </label>
+                <input
+                  v-model="form.eggHalfTrayPrice"
+                  type="number"
+                  min="0"
+                  step="500"
+                  placeholder="Contoh: 30000"
+                  :class="inputClass"
+                />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-ink-soft">
+                  Harga 1 Rak / 30 butir (Rp) <span class="text-red-600">*</span>
+                </label>
+                <input
+                  v-model="form.eggFullTrayPrice"
+                  type="number"
+                  min="1"
+                  step="500"
+                  placeholder="Contoh: 58000"
+                  :class="inputClass"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Input Harga Grosir (Renteng / Box / Dus / Slop) -->
           <div
             v-if="sellPreset === 'retail_wholesale'"
             class="rounded-xl border border-brand-200 bg-white p-3.5"
           >
             <p class="mb-2.5 text-xs font-bold tracking-wide text-forest-700 uppercase">
-              2. Harga Grosir (Renteng / Pack / Dus)
+              2. Harga Grosir (Renteng / Box / Dus / Slop)
             </p>
             <div class="grid gap-3 sm:grid-cols-3">
               <div>
@@ -864,6 +991,23 @@ async function handleSubmit() {
               Target Stok Ideal
             </label>
             <input v-model="form.targetStockQty" type="number" min="0" :class="inputClass" />
+          </div>
+
+          <!-- Tampil di Website Pelanggan? (bisa dimatikan untuk rokok/barang internal) -->
+          <div class="rounded-xl border border-line bg-white px-3.5 py-2.5 sm:col-span-2">
+            <label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
+              <div>
+                <span class="font-semibold text-ink">Tampilkan di Website Pelanggan?</span>
+                <p class="text-xs text-muted">
+                  Matikan untuk barang seperti <strong>Rokok</strong> agar hanya muncul di Cek Harga &amp; Kasir keluarga.
+                </p>
+              </div>
+              <input
+                v-model="form.isWebVisible"
+                type="checkbox"
+                class="h-5 w-5 rounded border-line text-brand-600 focus:ring-brand-500"
+              />
+            </label>
           </div>
 
           <!-- Foto Produk opsional -->

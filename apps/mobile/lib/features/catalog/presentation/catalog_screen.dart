@@ -2,10 +2,15 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/errors/api_exception.dart';
 import '../../../core/network/connectivity_service.dart';
+import '../../../core/network/pos_api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../owner_tools/data/owner_catalog_repository.dart';
+import '../../shopping_list/data/shopping_list_repository.dart';
+import '../../shopping_list/domain/shopping_note_models.dart';
 import '../../sync/presentation/sync_controller.dart';
 import '../data/catalog_repository.dart';
 import '../domain/catalog_models.dart';
@@ -98,6 +103,184 @@ class _CatalogScreenState extends State<CatalogScreen> {
       ),
       builder: (_) => ProductDetailSheet(product: product),
     );
+  }
+
+  Future<void> _openQuickAddToShopping(ProductWithUnits product) async {
+    final shoppingRepo = context.read<ShoppingListRepository?>();
+    if (shoppingRepo == null) return;
+    final qtyCtrl = TextEditingController(text: '1 dus');
+    final noteCtrl = TextEditingController();
+    var channel = ShoppingSourceChannel.bengalon;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text('Catat Belanja: ${product.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: qtyCtrl,
+                decoration: const InputDecoration(labelText: 'Jumlah Belanja (mis. 5 dus / 10 rak)'),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: ShoppingSourceChannel.values
+                    .map(
+                      (ch) => ChoiceChip(
+                        label: Text(ch.label, style: const TextStyle(fontSize: 12)),
+                        selected: channel == ch,
+                        onSelected: (_) => setDlg(() => channel = ch),
+                      ),
+                    )
+                    .toList(),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: noteCtrl,
+                decoration: const InputDecoration(labelText: 'Sales / Catatan (opsional)'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Batal')),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(qtyCtrl.text.trim().isNotEmpty),
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true && mounted) {
+      final isOnline = context.read<ConnectivityService>().isOnline;
+      final actorName = context.read<AuthController>().session?.user.fullName ?? 'Keluarga';
+      await shoppingRepo.addNote(
+        productId: product.id,
+        itemName: product.name,
+        qtyLabel: qtyCtrl.text.trim(),
+        sourceChannel: channel,
+        supplierOrNote: noteCtrl.text.trim(),
+        actorName: actorName,
+        isOnline: isOnline,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${product.name} masuk Daftar Belanja (${channel.label}).')),
+        );
+      }
+    }
+    qtyCtrl.dispose();
+    noteCtrl.dispose();
+  }
+
+  Future<void> _openInlineEditPrice(ProductWithUnits product) async {
+    final ctrls = {
+      for (final u in product.units) u.id: TextEditingController(text: '${u.sellPrice}'),
+    };
+    var saving = false;
+    String? errMsg;
+
+    final updated = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Ubah Harga: ${product.name}',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 12),
+                ...product.units.map(
+                  (u) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: TextField(
+                      controller: ctrls[u.id],
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(labelText: '${u.name} (Rp)'),
+                    ),
+                  ),
+                ),
+                if (errMsg != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(errMsg!, style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+                  ),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setModal(() {
+                            saving = true;
+                            errMsg = null;
+                          });
+                          try {
+                            final ownerRepo = OwnerCatalogRepository(
+                              apiClient: context.read<PosApiClient>(),
+                            );
+                            for (final u in product.units) {
+                              final nextVal = int.tryParse(ctrls[u.id]?.text.trim() ?? '') ?? 0;
+                              if (nextVal <= 0) {
+                                throw const ApiException(
+                                  statusCode: 400,
+                                  code: 'VALIDATION_ERROR',
+                                  message: 'Semua harga harus lebih dari Rp0.',
+                                );
+                              }
+                              if (nextVal != u.sellPrice) {
+                                await ownerRepo.updateUnitSellPrice(
+                                  unitId: u.id,
+                                  sellPrice: nextVal,
+                                );
+                              }
+                            }
+                            if (ctx.mounted) Navigator.of(ctx).pop(true);
+                          } on ApiException catch (e) {
+                            setModal(() => errMsg = e.userMessage);
+                          } finally {
+                            setModal(() => saving = false);
+                          }
+                        },
+                  child: Text(saving ? 'Menyimpan...' : 'Simpan Harga Baru'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    for (final c in ctrls.values) {
+      c.dispose();
+    }
+
+    if (updated == true && mounted) {
+      await _syncAndReload();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Harga ${product.name} diperbarui dan langsung sinkron!')),
+        );
+      }
+    }
   }
 
   @override
@@ -332,13 +515,38 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                                 ],
                                               ),
                                             ),
-                                            IconButton(
-                                              onPressed: () => _openUnitPicker(prod),
-                                              icon: const Icon(
-                                                Icons.add_shopping_cart,
-                                                color: AppColors.forest,
-                                              ),
-                                              tooltip: 'Masukkan ke Kasir',
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                if (isOwner)
+                                                  IconButton(
+                                                    onPressed: () => _openInlineEditPrice(prod),
+                                                    icon: const Icon(
+                                                      Icons.edit_outlined,
+                                                      size: 20,
+                                                      color: AppColors.muted,
+                                                    ),
+                                                    tooltip: 'Ubah Harga',
+                                                  ),
+                                                if (context.read<ShoppingListRepository?>() != null)
+                                                  IconButton(
+                                                    onPressed: () => _openQuickAddToShopping(prod),
+                                                    icon: const Icon(
+                                                      Icons.playlist_add,
+                                                      size: 22,
+                                                      color: AppColors.warning,
+                                                    ),
+                                                    tooltip: 'Masuk Daftar Belanja',
+                                                  ),
+                                                IconButton(
+                                                  onPressed: () => _openUnitPicker(prod),
+                                                  icon: const Icon(
+                                                    Icons.add_shopping_cart,
+                                                    color: AppColors.forest,
+                                                  ),
+                                                  tooltip: 'Masukkan ke Kasir',
+                                                ),
+                                              ],
                                             ),
                                           ],
                                         ),

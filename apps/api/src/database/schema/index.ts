@@ -10,3 +10,4 @@ export * from './web-orders.schema.js';
 export * from './payments.schema.js';
 export * from './idempotency.schema.js';
 export * from './owner-approval.schema.js';
+export * from './shopping-notes.schema.js';

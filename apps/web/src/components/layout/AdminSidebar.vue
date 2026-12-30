@@ -32,6 +32,7 @@ const navGroups = [
     label: 'Operasional Harian',
     links: [
       { label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard },
+      { label: 'Cek Harga & Kulakan', to: '/admin/cek-harga', icon: FileSearch },
       { label: 'Produk & Harga', to: '/admin/produk', icon: Package },
       { label: 'Stok & Inventaris', to: '/admin/inventaris', icon: Boxes },
       { label: 'Kulakan / Pembelian', to: '/admin/pembelian', icon: ShoppingBag },

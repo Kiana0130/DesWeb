@@ -14,6 +14,8 @@ import '../../history/presentation/sales_history_screen.dart';
 import '../../owner_tools/presentation/quick_add_product_screen.dart';
 import '../../printer/presentation/printer_controller.dart';
 import '../../scanner/presentation/scanner_screen.dart';
+import '../../shopping_list/data/shopping_list_repository.dart';
+import '../../shopping_list/presentation/shopping_list_screen.dart';
 import '../../sync/presentation/sync_controller.dart';
 import 'catalog_screen.dart';
 
@@ -58,22 +60,24 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
   }
 
   void _openPriceScanner() {
+    final hasShoppingTab = context.read<ShoppingListRepository?>() != null;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ScannerScreen(
           mode: ScannerMode.priceCheck,
-          onGoToCart: () => setState(() => _tabIndex = 1),
+          onGoToCart: () => setState(() => _tabIndex = hasShoppingTab ? 2 : 1),
         ),
       ),
     );
   }
 
   void _openCashierScanner() {
+    final hasShoppingTab = context.read<ShoppingListRepository?>() != null;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ScannerScreen(
           mode: ScannerMode.cashier,
-          onGoToCart: () => setState(() => _tabIndex = 1),
+          onGoToCart: () => setState(() => _tabIndex = hasShoppingTab ? 2 : 1),
         ),
       ),
     );
@@ -92,9 +96,11 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
     final cart = context.watch<CartController>();
     final checkout = context.watch<CheckoutController>();
     final isOwner = auth.session?.user.isOwner == true;
+    final hasShoppingTab = context.read<ShoppingListRepository?>() != null;
 
     final titles = [
       'Cek Harga · Cahaya Maspul',
+      if (hasShoppingTab) 'Belanja Kulakan',
       'Kasir & Keranjang',
       'Riwayat Transaksi',
       isOwner ? 'Kelola Toko & Perangkat' : 'Perangkat & Akun',
@@ -190,6 +196,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
                   onOpenCashierScanner: _openCashierScanner,
                   onOpenQuickAddProduct: isOwner ? _openQuickAddProduct : null,
                 ),
+                if (hasShoppingTab) const ShoppingListScreen(),
                 const CartScreen(),
                 const SalesHistoryScreen(),
                 const DeviceSettingsScreen(),
@@ -207,6 +214,12 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
             selectedIcon: Icon(Icons.sell),
             label: 'Cek Harga',
           ),
+          if (hasShoppingTab)
+            const NavigationDestination(
+              icon: Icon(Icons.shopping_basket_outlined),
+              selectedIcon: Icon(Icons.shopping_basket),
+              label: 'Belanja',
+            ),
           NavigationDestination(
             icon: Badge(
               isLabelVisible: cart.lineCount > 0,
@@ -228,7 +241,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> with WidgetsBindingObserv
           NavigationDestination(
             icon: Icon(isOwner ? Icons.store_outlined : Icons.smartphone_outlined),
             selectedIcon: Icon(isOwner ? Icons.store : Icons.smartphone),
-            label: isOwner ? 'Toko & HP' : 'Perangkat',
+            label: isOwner ? 'Toko' : 'Perangkat',
           ),
         ],
       ),
