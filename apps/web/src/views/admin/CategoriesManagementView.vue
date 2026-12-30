@@ -21,7 +21,47 @@ const error = ref('')
 
 const modalOpen = ref(false)
 const saving = ref(false)
+const seedingStandard = ref(false)
 const editingCategory = ref(null)
+
+const STANDARD_STORE_CATEGORIES = [
+  { name: 'Sembako & Beras', slug: 'sembako-beras', icon: 'rice', sortOrder: 1 },
+  { name: 'Telur', slug: 'telur', icon: 'kitchen', sortOrder: 2 },
+  { name: 'Mie & Makanan Instan', slug: 'mie-makanan-instan', icon: 'kitchen', sortOrder: 3 },
+  { name: 'Minuman & Air Galon', slug: 'minuman-air-galon', icon: 'drink', sortOrder: 4 },
+  { name: 'Kopi, Teh & Susu', slug: 'kopi-teh-susu', icon: 'drink', sortOrder: 5 },
+  { name: 'Biskuit, Wafer & Snack', slug: 'biskuit-wafer-snack', icon: 'package', sortOrder: 6 },
+  { name: 'Bumbu & Saus', slug: 'bumbu-saus', icon: 'spice', sortOrder: 7 },
+  { name: 'Roti & Kue', slug: 'roti-kue', icon: 'sugar', sortOrder: 8 },
+  { name: 'Sabun, Popok & Kebersihan', slug: 'sabun-popok-kebersihan', icon: 'package', sortOrder: 9 },
+  { name: 'Plastik, Thinwall & Kemasan', slug: 'plastik-thinwall-kemasan', icon: 'package', sortOrder: 10 },
+  { name: 'Rokok & Korek', slug: 'rokok-korek', icon: 'package', sortOrder: 11 },
+  { name: 'Lainnya', slug: 'lainnya', icon: 'package', sortOrder: 12 },
+]
+
+async function seedStandardCategories() {
+  if (seedingStandard.value) return
+  seedingStandard.value = true
+  let added = 0
+  try {
+    for (const item of STANDARD_STORE_CATEGORIES) {
+      try {
+        await catalogApi.createCategory(item)
+        added++
+      } catch {
+        // Lewati jika sudah ada
+      }
+    }
+    await loadCategories()
+    if (added > 0) {
+      toast.success('Kategori standar dilengkapi', `${added} kategori toko baru berhasil ditambahkan (termasuk Telur).`)
+    } else {
+      toast.info('Sudah lengkap', 'Semua 12 kategori standar toko sudah tersedia.')
+    }
+  } finally {
+    seedingStandard.value = false
+  }
+}
 const toggleOpen = ref(false)
 const toggleTarget = ref(null)
 
@@ -178,7 +218,13 @@ onMounted(() => {
         </p>
       </div>
 
-      <div class="flex items-center gap-2 self-start sm:self-auto">
+      <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <BaseButton variant="outline" size="sm" :loading="seedingStandard" @click="seedStandardCategories">
+          <template #icon-left>
+            <FolderTree class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+          </template>
+          Lengkapi 12 Kategori Toko
+        </BaseButton>
         <BaseButton variant="outline" size="sm" :loading="loading" @click="loadCategories">
           <template #icon-left>
             <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />

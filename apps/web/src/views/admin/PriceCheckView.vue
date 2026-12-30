@@ -44,18 +44,75 @@ const editingUnitId = ref(null)
 const editingUnitPrice = ref('')
 const savingPrice = ref(false)
 
-// Modal Isi Stok Cepat (langsung dari kartu barang, termasuk barang stok 0)
+// Modal Atur / Koreksi Stok (2 Mode: Tambah Masuk & Koreksi ke Angka Tepat)
 const restockProduct = ref(null)
+const restockMode = ref('add') // 'add' | 'exact'
 const restockQty = ref('')
 const restockCost = ref('')
 const restockReason = ref('Isi stok masuk dari Cek Harga')
 const savingRestock = ref(false)
+const togglingWebId = ref(null)
 
-function openRestockModal(product) {
+// Edit catatan belanja kulakan (lengkap CRUD)
+const editingNoteId = ref(null)
+const editNoteForm = ref({ itemName: '', qtyLabel: '', sourceChannel: 'BENGALON', supplierOrNote: '' })
+const savingEditNote = ref(false)
+
+function formatPackLabel(unit, baseUnit) {
+  const cleanName = String(unit.name ?? '').replace(/\s*\([^)]*\)\s*/g, '').trim()
+  const qty = Number(unit.deductionQty) || 1
+  return `+ ${cleanName} (${qty} ${baseUnit})`
+}
+
+function isProductVisibleOnWeb(product) {
+  return (product.units ?? []).some((u) => u.isActive !== false && u.isWebVisible)
+}
+
+async function toggleProductWebVisibility(product) {
+  if (togglingWebId.value) return
+  const nextVisible = !isProductVisibleOnWeb(product)
+  togglingWebId.value = product.id
+  try {
+    for (const u of product.units ?? []) {
+      if (u.isActive === false) continue
+      await catalogApi.updateProductUnit(u.id, { isWebVisible: nextVisible })
+      u.isWebVisible = nextVisible
+    }
+    toast.success(
+      nextVisible ? 'Tampil di Website' : 'Disembunyikan dari Website',
+      nextVisible
+        ? `${product.name} sekarang tampil di katalog pelanggan website.`
+        : `${product.name} sekarang hanya tampil di Cek Harga & Kasir internal.`,
+    )
+  } catch (err) {
+    toast.error('Gagal mengubah status website', mapApiErrorMessage(err))
+  } finally {
+    togglingWebId.value = null
+  }
+}
+
+function openRestockModal(product, mode = 'add') {
+  const pool = product?.stockPools?.[0]
+  const currentAvail = Number(pool?.availableQty ?? pool?.onHandQty ?? 0)
   restockProduct.value = product
-  restockQty.value = ''
+  restockMode.value = mode
+  restockQty.value = mode === 'exact' ? String(currentAvail) : ''
   restockCost.value = ''
-  restockReason.value = 'Isi stok masuk dari Cek Harga'
+  restockReason.value =
+    mode === 'exact' ? 'Koreksi stok (stok opname / salah input)' : 'Isi stok masuk dari Cek Harga'
+}
+
+function switchRestockMode(mode) {
+  restockMode.value = mode
+  const pool = restockProduct.value?.stockPools?.[0]
+  const currentAvail = Number(pool?.availableQty ?? pool?.onHandQty ?? 0)
+  if (mode === 'exact') {
+    restockQty.value = String(currentAvail)
+    restockReason.value = 'Koreksi stok (stok opname / salah input)'
+  } else {
+    restockQty.value = ''
+    restockReason.value = 'Isi stok masuk dari Cek Harga'
+  }
 }
 
 function closeRestockModal() {
@@ -72,29 +129,57 @@ async function submitQuickRestock() {
   const prod = restockProduct.value
   const pool = prod?.stockPools?.[0]
   if (!prod || !pool) return
-  const qtyNum = Number(restockQty.value)
-  if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
-    toast.error('Jumlah belum diisi', 'Masukkan jumlah stok masuk lebih dari 0.')
-    return
+
+  const rawNum = Number(restockQty.value)
+  const currentOnHand = Number(pool.onHandQty ?? pool.availableQty ?? 0)
+  let direction = 'IN'
+  let deltaQty = rawNum
+
+  if (restockMode.value === 'exact') {
+    if (!Number.isFinite(rawNum) || rawNum < 0) {
+      toast.error('Jumlah stok tidak valid', 'Masukkan angka stok yang benar (minimal 0).')
+      return
+    }
+    const diff = Math.round((rawNum - currentOnHand) * 1000) / 1000
+    if (diff === 0) {
+      toast.info('Tidak ada perubahan', 'Stok sudah sama dengan angka yang dimasukkan.')
+      closeRestockModal()
+      return
+    }
+    direction = diff > 0 ? 'IN' : 'OUT'
+    deltaQty = Math.abs(diff)
+  } else {
+    if (!Number.isFinite(rawNum) || rawNum <= 0) {
+      toast.error('Jumlah belum diisi', 'Masukkan jumlah stok masuk lebih dari 0.')
+      return
+    }
   }
+
   const costNum = restockCost.value !== '' ? Number(restockCost.value) : null
   savingRestock.value = true
   try {
     const payload = {
       stockPoolId: pool.id,
-      direction: 'IN',
-      qty: qtyNum.toFixed(3),
-      reason: restockReason.value.trim() || 'Isi stok masuk dari Cek Harga',
+      direction,
+      qty: deltaQty.toFixed(3),
+      reason:
+        restockReason.value.trim() ||
+        (restockMode.value === 'exact' ? 'Koreksi stok tepat dari Cek Harga' : 'Isi stok masuk dari Cek Harga'),
     }
-    if (costNum !== null && Number.isFinite(costNum) && costNum >= 0) {
+    if (direction === 'IN' && costNum !== null && Number.isFinite(costNum) && costNum >= 0) {
       payload.unitCost = costNum.toFixed(4)
     }
     await inventoryApi.recordStockAdjustment(payload)
-    toast.success('Stok bertambah', `${prod.name} +${qtyNum} ${pool.baseUnit} berhasil dicatat.`)
+    toast.success(
+      restockMode.value === 'exact' ? 'Stok dikoreksi' : 'Stok bertambah',
+      restockMode.value === 'exact'
+        ? `Stok ${prod.name} diperbarui menjadi ${rawNum} ${pool.baseUnit}.`
+        : `${prod.name} +${deltaQty} ${pool.baseUnit} berhasil dicatat.`,
+    )
     closeRestockModal()
     await loadCatalog()
   } catch (err) {
-    toast.error('Gagal menambah stok', mapApiErrorMessage(err))
+    toast.error('Gagal mengubah stok', mapApiErrorMessage(err))
   } finally {
     savingRestock.value = false
   }
@@ -255,6 +340,44 @@ async function deleteNote(note) {
     await loadNotes()
   } catch (err) {
     toast.error('Gagal menghapus catatan', mapApiErrorMessage(err))
+  }
+}
+
+function startEditNote(note) {
+  editingNoteId.value = note.id
+  editNoteForm.value = {
+    itemName: note.itemName ?? '',
+    qtyLabel: note.qtyLabel ?? '',
+    sourceChannel: note.sourceChannel ?? 'BENGALON',
+    supplierOrNote: note.supplierOrNote ?? '',
+  }
+}
+
+function cancelEditNote() {
+  editingNoteId.value = null
+}
+
+async function saveEditNote(note) {
+  if (savingEditNote.value) return
+  if (!editNoteForm.value.itemName.trim() || !editNoteForm.value.qtyLabel.trim()) {
+    toast.error('Data kurang lengkap', 'Nama barang dan jumlah belanja wajib diisi.')
+    return
+  }
+  savingEditNote.value = true
+  try {
+    await shoppingNotesApi.update(note.id, {
+      itemName: editNoteForm.value.itemName.trim(),
+      qtyLabel: editNoteForm.value.qtyLabel.trim(),
+      sourceChannel: editNoteForm.value.sourceChannel,
+      supplierOrNote: editNoteForm.value.supplierOrNote.trim() || null,
+    })
+    editingNoteId.value = null
+    await loadNotes()
+    toast.success('Catatan diperbarui', 'Perubahan daftar belanja tersimpan.')
+  } catch (err) {
+    toast.error('Gagal memperbarui catatan', mapApiErrorMessage(err))
+  } finally {
+    savingEditNote.value = false
   }
 }
 
@@ -463,22 +586,40 @@ onMounted(async () => {
               </div>
               <div class="flex shrink-0 flex-wrap items-center gap-1.5">
                 <button
+                  type="button"
+                  :disabled="togglingWebId === prod.id"
+                  :title="
+                    isProductVisibleOnWeb(prod)
+                      ? 'Sedang tampil di Website Pelanggan — klik untuk sembunyikan'
+                      : 'Disembunyikan dari Website Pelanggan — klik untuk tampilkan'
+                  "
+                  class="press-feedback inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
+                  :class="
+                    isProductVisibleOnWeb(prod)
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  "
+                  @click="toggleProductWebVisibility(prod)"
+                >
+                  {{ isProductVisibleOnWeb(prod) ? 'Tampil di Web' : 'Hanya Internal' }}
+                </button>
+                <button
                   v-if="prod.stockPools?.[0]"
                   type="button"
-                  title="Isi atau tambah stok barang ini"
+                  title="Tambah atau koreksi stok barang ini"
                   class="press-feedback inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors"
                   :class="
                     Number(prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? 0) <= 0
                       ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
                       : 'border-brand-200 bg-mint-50 text-forest-800 hover:bg-mint-100'
                   "
-                  @click="openRestockModal(prod)"
+                  @click="openRestockModal(prod, 'add')"
                 >
                   <Plus class="h-3.5 w-3.5" aria-hidden="true" />
                   {{
                     Number(prod.stockPools[0].availableQty ?? prod.stockPools[0].onHandQty ?? 0) <= 0
                       ? 'Stok 0 · Isi Stok'
-                      : 'Isi Stok'
+                      : 'Atur Stok'
                   }}
                 </button>
                 <button
@@ -652,59 +793,106 @@ onMounted(async () => {
           <li
             v-for="item in filteredNotes"
             :key="item.id"
-            class="flex items-center justify-between gap-3 py-3 transition-opacity duration-200"
+            class="py-3 transition-opacity duration-200"
             :class="item.isBought ? 'opacity-65' : 'opacity-100'"
           >
-            <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+            <div v-if="editingNoteId === item.id" class="grid gap-2 sm:grid-cols-4">
               <input
-                :checked="item.isBought"
-                type="checkbox"
-                class="mt-1 h-5 w-5 rounded border-line text-brand-600 focus:ring-brand-500"
-                @change="toggleNoteBought(item)"
+                v-model="editNoteForm.itemName"
+                type="text"
+                placeholder="Nama barang"
+                class="h-10 rounded-xl border border-brand-400 bg-white px-3 text-sm text-ink sm:col-span-2"
               />
-              <div class="min-w-0">
-                <p
-                  class="text-sm font-bold"
-                  :class="item.isBought ? 'text-muted line-through' : 'text-ink'"
-                >
-                  {{ item.itemName }}
-                  <span class="ml-1 rounded-md bg-mint-100 px-2 py-0.5 text-xs font-extrabold text-forest-800">
-                    {{ item.qtyLabel }}
-                  </span>
-                </p>
-                <p class="mt-0.5 text-xs text-muted">
-                  {{ sourceChannelLabel(item.sourceChannel) }}
-                  <span v-if="item.supplierOrNote"> · {{ item.supplierOrNote }}</span>
-                  · Dicatat oleh {{ item.createdByName }}
-                </p>
+              <input
+                v-model="editNoteForm.qtyLabel"
+                type="text"
+                placeholder="Jumlah"
+                class="h-10 rounded-xl border border-brand-400 bg-white px-3 text-sm text-ink"
+              />
+              <select
+                v-model="editNoteForm.sourceChannel"
+                class="h-10 rounded-xl border border-brand-400 bg-white px-3 text-sm text-ink"
+              >
+                <option v-for="opt in SHOPPING_SOURCE_OPTIONS" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </option>
+              </select>
+              <input
+                v-model="editNoteForm.supplierOrNote"
+                type="text"
+                placeholder="Catatan sales / merk (opsional)"
+                class="h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink sm:col-span-2"
+              />
+              <div class="flex items-center justify-end gap-2 sm:col-span-2">
+                <BaseButton size="sm" variant="outline" @click="cancelEditNote">Batal</BaseButton>
+                <BaseButton size="sm" :loading="savingEditNote" @click="saveEditNote(item)">
+                  Simpan
+                </BaseButton>
               </div>
-            </label>
+            </div>
 
-            <button
-              type="button"
-              class="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"
-              title="Hapus catatan"
-              @click="deleteNote(item)"
-            >
-              <Trash2 class="h-4 w-4" aria-hidden="true" />
-            </button>
+            <div v-else class="flex items-center justify-between gap-3">
+              <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                <input
+                  :checked="item.isBought"
+                  type="checkbox"
+                  class="mt-1 h-5 w-5 rounded border-line text-brand-600 focus:ring-brand-500"
+                  @change="toggleNoteBought(item)"
+                />
+                <div class="min-w-0">
+                  <p
+                    class="text-sm font-bold"
+                    :class="item.isBought ? 'text-muted line-through' : 'text-ink'"
+                  >
+                    {{ item.itemName }}
+                    <span class="ml-1 rounded-md bg-mint-100 px-2 py-0.5 text-xs font-extrabold text-forest-800">
+                      {{ item.qtyLabel }}
+                    </span>
+                  </p>
+                  <p class="mt-0.5 text-xs text-muted">
+                    {{ sourceChannelLabel(item.sourceChannel) }}
+                    <span v-if="item.supplierOrNote"> · {{ item.supplierOrNote }}</span>
+                    · Dicatat oleh {{ item.createdByName }}
+                  </p>
+                </div>
+              </label>
+
+              <div class="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  class="rounded-lg border border-line bg-white p-2 text-muted hover:border-brand-400 hover:text-forest-700"
+                  title="Edit catatan"
+                  @click="startEditNote(item)"
+                >
+                  <Edit3 class="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  class="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"
+                  title="Hapus catatan"
+                  @click="deleteNote(item)"
+                >
+                  <Trash2 class="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
           </li>
         </ul>
       </section>
     </template>
 
-    <!-- MODAL ISI STOK CEPAT -->
+    <!-- MODAL ATUR / KOREKSI STOK CEPAT (2 MODE: TAMBAH MASUK & KOREKSI ANGKA TEPAT) -->
     <div
       v-if="restockProduct"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Isi Stok Cepat"
+      aria-label="Atur dan Koreksi Stok"
     >
       <div class="w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-xl">
         <div class="flex items-start justify-between gap-2">
           <div>
-            <h2 class="text-lg font-extrabold text-ink">Isi / Tambah Stok</h2>
+            <h2 class="text-lg font-extrabold text-ink">Atur / Koreksi Stok</h2>
             <p class="text-xs text-muted">
               {{ restockProduct.name }} · Sisa saat ini:
               <strong class="price-tabular text-ink">
@@ -722,10 +910,47 @@ onMounted(async () => {
           </button>
         </div>
 
-        <div class="mt-4 space-y-3">
+        <!-- 2 Mode Pilihan -->
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            class="rounded-xl border px-3 py-2 text-xs font-bold transition-colors"
+            :class="
+              restockMode === 'add'
+                ? 'border-brand-500 bg-mint-50 text-forest-800'
+                : 'border-line bg-white text-muted hover:bg-surface'
+            "
+            @click="switchRestockMode('add')"
+          >
+            + Tambah Stok Masuk
+          </button>
+          <button
+            type="button"
+            class="rounded-xl border px-3 py-2 text-xs font-bold transition-colors"
+            :class="
+              restockMode === 'exact'
+                ? 'border-amber-500 bg-amber-50 text-amber-900'
+                : 'border-line bg-white text-muted hover:bg-surface'
+            "
+            @click="switchRestockMode('exact')"
+          >
+            = Koreksi Stok Tepat
+          </button>
+        </div>
+
+        <p class="mt-2 text-xs text-muted">
+          <template v-if="restockMode === 'add'">
+            Gunakan saat barang kulakan baru datang. Angka akan <strong>ditambahkan</strong> ke sisa stok saat ini.
+          </template>
+          <template v-else>
+            Gunakan jika tadi <strong>salah input stok</strong> (mis. tertulis 37.000 padahal aslinya 10). Ketik jumlah stok fisik yang benar sekarang.
+          </template>
+        </p>
+
+        <div class="mt-3 space-y-3">
           <div v-if="(restockProduct.units ?? []).some((u) => Number(u.deductionQty) > 1)">
             <p class="mb-1.5 text-xs font-bold text-forest-800">
-              Tambah cepat sesuai kemasan (otomatis dikonversi ke {{ restockProduct.stockPools?.[0]?.baseUnit }}):
+              {{ restockMode === 'add' ? 'Tambah' : 'Hitung' }} cepat sesuai kemasan:
             </p>
             <div class="flex flex-wrap gap-1.5">
               <button
@@ -735,41 +960,48 @@ onMounted(async () => {
                 class="press-feedback rounded-full border border-brand-300 bg-mint-50 px-3 py-1 text-xs font-bold text-forest-800 hover:bg-mint-100"
                 @click="addPackToRestockQty(u.deductionQty)"
               >
-                +1 {{ u.name }} (+{{ Number(u.deductionQty) }} {{ restockProduct.stockPools?.[0]?.baseUnit }})
+                {{ formatPackLabel(u, restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs') }}
               </button>
             </div>
           </div>
 
           <div>
             <label class="mb-1 block text-xs font-semibold text-ink-soft">
-              Jumlah Stok Masuk (dalam {{ restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs' }}) *
+              {{
+                restockMode === 'add'
+                  ? `Jumlah Stok Masuk (dalam ${restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs'}) *`
+                  : `Stok Fisik yang Benar Sekarang (dalam ${restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs'}) *`
+              }}
             </label>
             <input
               v-model="restockQty"
               type="number"
-              min="0.001"
+              :min="restockMode === 'exact' ? 0 : 0.001"
               step="any"
-              placeholder="Contoh: 300 (untuk 10 rak telur)"
+              :placeholder="restockMode === 'exact' ? 'Contoh: 10 atau 300' : 'Contoh: 300 (untuk 10 rak telur)'"
               class="price-tabular h-11 w-full rounded-xl border border-line bg-white px-3 text-sm font-bold text-ink"
             />
           </div>
 
-          <div>
+          <div v-if="restockMode === 'add'">
             <label class="mb-1 block text-xs font-semibold text-ink-soft">
-              Harga Beli / Modal per {{ restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs' }} (Rp, opsional)
+              Harga Modal / Beli di Agen per {{ restockProduct.stockPools?.[0]?.baseUnit ?? 'pcs' }} (Rp, opsional)
             </label>
             <input
               v-model="restockCost"
               type="number"
               min="0"
               step="50"
-              placeholder="Kosongkan jika harga beli tidak berubah"
+              placeholder="Kosongkan jika modal beli di agen tidak berubah"
               class="price-tabular h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink"
             />
+            <p class="mt-1 text-xs text-muted">
+              Ini <strong>harga beli/modal dari agen</strong> (bukan harga jual ke pembeli).
+            </p>
           </div>
 
           <div>
-            <label class="mb-1 block text-xs font-semibold text-ink-soft">Catatan (opsional)</label>
+            <label class="mb-1 block text-xs font-semibold text-ink-soft">Alasan / Catatan</label>
             <input
               v-model="restockReason"
               type="text"
@@ -781,7 +1013,7 @@ onMounted(async () => {
         <div class="mt-5 flex justify-end gap-2">
           <BaseButton variant="outline" @click="closeRestockModal">Batal</BaseButton>
           <BaseButton :loading="savingRestock" @click="submitQuickRestock">
-            Simpan Tambah Stok
+            {{ restockMode === 'exact' ? 'Simpan Koreksi Stok' : 'Simpan Tambah Stok' }}
           </BaseButton>
         </div>
       </div>

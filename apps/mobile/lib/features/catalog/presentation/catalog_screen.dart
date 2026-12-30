@@ -181,10 +181,19 @@ class _CatalogScreenState extends State<CatalogScreen> {
     noteCtrl.dispose();
   }
 
+  String _formatPackChipLabel(CachedProductUnit u, String baseSymbol) {
+    final cleanName = u.name.replaceAll(RegExp(r'\s*\([^)]*\)\s*'), '').trim();
+    return '+ $cleanName (${u.deductionQty.toDisplayString()} $baseSymbol)';
+  }
+
   Future<void> _openQuickRestock(ProductWithUnits product) async {
     final poolId = product.primaryUnit?.stockPoolId;
     if (poolId == null) return;
     final baseSymbol = product.primaryUnit?.unitSymbol ?? 'pcs';
+    final currentStock = (product.primaryUnit?.cachedAvailableBaseQty.milliUnits ?? 0) / 1000.0;
+    final currentStockText = product.primaryUnit?.cachedAvailableBaseQty.toDisplayString() ?? '0';
+
+    var mode = 'add'; // 'add' | 'exact'
     final qtyCtrl = TextEditingController();
     final costCtrl = TextEditingController();
     var saving = false;
@@ -195,119 +204,190 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.xs,
-            AppSpacing.md,
-            MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.lg,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Isi / Tambah Stok: ${product.name}', style: AppText.sectionTitle),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  'Stok masuk dicatat dalam satuan terkecil ($baseSymbol).',
-                  style: AppText.caption,
-                ),
-                if (packUnits.isNotEmpty) ...[
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: StatefulBuilder(
+          builder: (ctx, setModal) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.xs,
+              AppSpacing.md,
+              MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.md,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Atur / Koreksi Stok: ${product.name}', style: AppText.sectionTitle),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    'Stok sekarang: $currentStockText $baseSymbol (satuan terkecil).',
+                    style: AppText.caption,
+                  ),
                   const SizedBox(height: AppSpacing.sm),
-                  const Text('Tambah cepat sesuai kemasan:', style: AppText.label),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('+ Tambah Masuk')),
+                          selected: mode == 'add',
+                          onSelected: (_) {
+                            PosHaptics.tap();
+                            setModal(() {
+                              mode = 'add';
+                              qtyCtrl.clear();
+                              errMsg = null;
+                            });
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('= Koreksi Stok Tepat')),
+                          selected: mode == 'exact',
+                          onSelected: (_) {
+                            PosHaptics.tap();
+                            setModal(() {
+                              mode = 'exact';
+                              qtyCtrl.text = currentStockText;
+                              errMsg = null;
+                            });
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: AppSpacing.xs),
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: packUnits
-                        .map(
-                          (u) => ActionChip(
-                            label: Text(
-                              '+1 ${u.name} (+${u.deductionQty.toDisplayString()} $baseSymbol)',
-                              style: AppText.label,
+                  Text(
+                    mode == 'add'
+                        ? 'Untuk barang kulakan baru datang (angka ditambahkan ke stok sekarang).'
+                        : 'Untuk memperbaiki salah input (mis. 37000 jadi 10). Ketik jumlah stok fisik yang benar.',
+                    style: AppText.caption,
+                  ),
+                  if (packUnits.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      mode == 'add' ? 'Tambah cepat sesuai kemasan:' : 'Hitung cepat sesuai kemasan:',
+                      style: AppText.label,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: packUnits
+                          .map(
+                            (u) => ActionChip(
+                              label: Text(
+                                _formatPackChipLabel(u, baseSymbol),
+                                style: AppText.label,
+                              ),
+                              onPressed: () {
+                                PosHaptics.tap();
+                                final cur =
+                                    double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                                final step = u.deductionQty.milliUnits / 1000.0;
+                                final next = cur + step;
+                                qtyCtrl.text = next == next.roundToDouble()
+                                    ? '${next.round()}'
+                                    : next.toStringAsFixed(2);
+                              },
                             ),
-                            onPressed: () {
-                              PosHaptics.tap();
-                              final cur = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-                              final step = u.deductionQty.milliUnits / 1000.0;
-                              final next = cur + step;
-                              qtyCtrl.text = next == next.roundToDouble()
-                                  ? '${next.round()}'
-                                  : next.toStringAsFixed(2);
-                            },
-                          ),
-                        )
-                        .toList(),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    controller: qtyCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: mode == 'add'
+                          ? 'Jumlah Stok Masuk ($baseSymbol) *'
+                          : 'Stok Fisik yang Benar ($baseSymbol) *',
+                      hintText: mode == 'add' ? 'Contoh: 300' : 'Contoh: 10 atau 300',
+                    ),
+                  ),
+                  if (mode == 'add') ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    TextField(
+                      controller: costCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Modal / Beli di Agen per $baseSymbol (Rp, opsional)',
+                        hintText: 'Kosongkan jika modal agen tidak berubah',
+                        helperText: 'Ini harga beli dari agen (BUKAN harga jual ke pembeli).',
+                        helperMaxLines: 2,
+                      ),
+                    ),
+                  ],
+                  if (errMsg != null) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(errMsg!, style: AppText.caption.copyWith(color: AppColors.danger)),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  FilledButton(
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            final qtyVal =
+                                double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.'));
+                            if (mode == 'add' && (qtyVal == null || qtyVal <= 0)) {
+                              setModal(() => errMsg = 'Masukkan jumlah stok masuk (> 0).');
+                              return;
+                            }
+                            if (mode == 'exact' && (qtyVal == null || qtyVal < 0)) {
+                              setModal(() => errMsg = 'Masukkan stok fisik yang benar (minimal 0).');
+                              return;
+                            }
+                            final costVal = costCtrl.text.trim().isEmpty
+                                ? null
+                                : double.tryParse(costCtrl.text.trim().replaceAll(',', '.'));
+                            setModal(() {
+                              saving = true;
+                              errMsg = null;
+                            });
+                            try {
+                              final ownerRepo = OwnerCatalogRepository(
+                                apiClient: context.read<PosApiClient>(),
+                              );
+                              if (mode == 'exact') {
+                                await ownerRepo.adjustStockExact(
+                                  stockPoolId: poolId,
+                                  currentQty: currentStock,
+                                  targetQty: qtyVal!,
+                                  reason: 'Koreksi stok tepat dari Cek Harga HP',
+                                );
+                              } else {
+                                await ownerRepo.addIncomingStock(
+                                  stockPoolId: poolId,
+                                  qty: qtyVal!,
+                                  unitCost: costVal,
+                                  reason: 'Isi stok masuk cepat dari Cek Harga HP',
+                                );
+                              }
+                              if (ctx.mounted) Navigator.of(ctx).pop(true);
+                            } on ApiException catch (e) {
+                              setModal(() {
+                                saving = false;
+                                errMsg = e.userMessage;
+                              });
+                            } catch (e) {
+                              setModal(() {
+                                saving = false;
+                                errMsg = 'Gagal menyimpan stok: $e';
+                              });
+                            }
+                          },
+                    child: Text(
+                      saving
+                          ? 'Menyimpan...'
+                          : (mode == 'exact' ? 'Simpan Koreksi Stok' : 'Simpan Tambah Stok'),
+                    ),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.sm),
-                TextField(
-                  controller: qtyCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: 'Jumlah Stok Masuk ($baseSymbol) *',
-                    hintText: 'Contoh: 300',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                TextField(
-                  controller: costCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: 'Harga Beli per $baseSymbol (Rp, opsional)',
-                    hintText: 'Kosongkan jika harga modal tidak berubah',
-                  ),
-                ),
-                if (errMsg != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(errMsg!, style: AppText.caption.copyWith(color: AppColors.danger)),
-                ],
-                const SizedBox(height: AppSpacing.md),
-                FilledButton(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          final qtyVal =
-                              double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-                          if (qtyVal <= 0) {
-                            setModal(() => errMsg = 'Masukkan jumlah stok masuk (> 0).');
-                            return;
-                          }
-                          final costVal = costCtrl.text.trim().isEmpty
-                              ? null
-                              : double.tryParse(costCtrl.text.trim().replaceAll(',', '.'));
-                          setModal(() {
-                            saving = true;
-                            errMsg = null;
-                          });
-                          try {
-                            final ownerRepo = OwnerCatalogRepository(
-                              apiClient: context.read<PosApiClient>(),
-                            );
-                            await ownerRepo.addIncomingStock(
-                              stockPoolId: poolId,
-                              qty: qtyVal,
-                              unitCost: costVal,
-                              reason: 'Isi stok cepat dari Cek Harga HP',
-                            );
-                            if (ctx.mounted) Navigator.of(ctx).pop(true);
-                          } on ApiException catch (e) {
-                            setModal(() {
-                              saving = false;
-                              errMsg = e.userMessage;
-                            });
-                          } catch (e) {
-                            setModal(() {
-                              saving = false;
-                              errMsg = 'Gagal menambah stok: $e';
-                            });
-                          }
-                        },
-                  child: Text(saving ? 'Menyimpan...' : 'Simpan Tambah Stok'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -322,102 +402,241 @@ class _CatalogScreenState extends State<CatalogScreen> {
       await _syncAndReload();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Stok ${product.name} berhasil ditambahkan dan sinkron!')),
+          SnackBar(
+            content: Text(
+              mode == 'exact'
+                  ? 'Stok ${product.name} berhasil dikoreksi dan sinkron!'
+                  : 'Stok ${product.name} berhasil ditambahkan dan sinkron!',
+            ),
+          ),
         );
       }
     }
   }
 
   Future<void> _openInlineEditPrice(ProductWithUnits product) async {
+    final nameCtrl = TextEditingController(text: product.name);
     final ctrls = {
       for (final u in product.units) u.id: TextEditingController(text: '${u.sellPrice}'),
     };
+    var selectedCategoryId = product.categoryId;
+    var webVisibleChoice = true; // default aktif jika Owner memilih mengubah visibilitas
+    var changeWebVisibility = false;
     var saving = false;
     String? errMsg;
 
     final updated = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Ubah Harga: ${product.name}',
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 12),
-                ...product.units.map(
-                  (u) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: TextField(
-                      controller: ctrls[u.id],
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: '${u.name} (Rp)'),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: StatefulBuilder(
+          builder: (ctx, setModal) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.xs,
+              AppSpacing.md,
+              MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.md,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Edit Barang & Harga', style: AppText.sectionTitle),
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'Nama Barang'),
+                  ),
+                  if (_categories.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    DropdownButtonFormField<String>(
+                      initialValue: _categories.any((c) => c.id == selectedCategoryId)
+                          ? selectedCategoryId
+                          : _categories.first.id,
+                      decoration: const InputDecoration(labelText: 'Kategori'),
+                      items: _categories
+                          .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setModal(() => selectedCategoryId = v);
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  const Text('Harga Jual ke Pembeli (Rp)', style: AppText.label),
+                  const SizedBox(height: AppSpacing.xs),
+                  ...product.units.map(
+                    (u) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: TextField(
+                        controller: ctrls[u.id],
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(labelText: '${u.name} (Rp)'),
+                      ),
                     ),
                   ),
-                ),
-                if (errMsg != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(errMsg!, style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Atur Tampil di Website Pelanggan',
+                      style: AppText.label,
+                    ),
+                    subtitle: Text(
+                      changeWebVisibility
+                          ? (webVisibleChoice
+                              ? 'Akan DITAMPILKAN di katalog website pelanggan.'
+                              : 'Akan DISEMBUNYIKAN dari website (hanya Cek Harga & Kasir).')
+                          : 'Aktifkan tombol ini jika ingin mengubah status tampil di website.',
+                      style: AppText.caption,
+                    ),
+                    value: changeWebVisibility,
+                    onChanged: (v) => setModal(() => changeWebVisibility = v),
                   ),
-                FilledButton(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          setModal(() {
-                            saving = true;
-                            errMsg = null;
-                          });
-                          try {
-                            final ownerRepo = OwnerCatalogRepository(
-                              apiClient: context.read<PosApiClient>(),
-                            );
-                            for (final u in product.units) {
-                              final nextVal = int.tryParse(ctrls[u.id]?.text.trim() ?? '') ?? 0;
-                              if (nextVal <= 0) {
+                  if (changeWebVisibility)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(child: Text('Tampilkan di Web')),
+                            selected: webVisibleChoice,
+                            onSelected: (_) => setModal(() => webVisibleChoice = true),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(child: Text('Sembunyikan (Internal)')),
+                            selected: !webVisibleChoice,
+                            onSelected: (_) => setModal(() => webVisibleChoice = false),
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (errMsg != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xs),
+                      child: Text(errMsg!, style: AppText.caption.copyWith(color: AppColors.danger)),
+                    ),
+                  const SizedBox(height: AppSpacing.sm),
+                  FilledButton(
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            setModal(() {
+                              saving = true;
+                              errMsg = null;
+                            });
+                            try {
+                              final ownerRepo = OwnerCatalogRepository(
+                                apiClient: context.read<PosApiClient>(),
+                              );
+                              final trimmedName = nameCtrl.text.trim();
+                              if (trimmedName.isEmpty) {
                                 throw const ApiException(
                                   statusCode: 400,
                                   code: 'VALIDATION_ERROR',
-                                  message: 'Semua harga harus lebih dari Rp0.',
+                                  message: 'Nama barang tidak boleh kosong.',
                                 );
                               }
-                              if (nextVal != u.sellPrice) {
-                                await ownerRepo.updateUnitSellPrice(
-                                  unitId: u.id,
-                                  sellPrice: nextVal,
+                              if (trimmedName != product.name ||
+                                  selectedCategoryId != product.categoryId) {
+                                await ownerRepo.updateProductBasics(
+                                  productId: product.id,
+                                  name: trimmedName,
+                                  categoryId: selectedCategoryId,
                                 );
                               }
+                              for (final u in product.units) {
+                                final nextVal = int.tryParse(ctrls[u.id]?.text.trim() ?? '') ?? 0;
+                                if (nextVal <= 0) {
+                                  throw const ApiException(
+                                    statusCode: 400,
+                                    code: 'VALIDATION_ERROR',
+                                    message: 'Semua harga jual harus lebih dari Rp0.',
+                                  );
+                                }
+                                if (nextVal != u.sellPrice) {
+                                  await ownerRepo.updateUnitSellPrice(
+                                    unitId: u.id,
+                                    sellPrice: nextVal,
+                                  );
+                                }
+                                if (changeWebVisibility) {
+                                  await ownerRepo.setUnitWebVisibility(
+                                    unitId: u.id,
+                                    isWebVisible: webVisibleChoice,
+                                  );
+                                }
+                              }
+                              if (ctx.mounted) Navigator.of(ctx).pop(true);
+                            } on ApiException catch (e) {
+                              setModal(() => errMsg = e.userMessage);
+                            } finally {
+                              setModal(() => saving = false);
                             }
-                            if (ctx.mounted) Navigator.of(ctx).pop(true);
-                          } on ApiException catch (e) {
-                            setModal(() => errMsg = e.userMessage);
-                          } finally {
-                            setModal(() => saving = false);
-                          }
-                        },
-                  child: Text(saving ? 'Menyimpan...' : 'Simpan Harga Baru'),
-                ),
-              ],
+                          },
+                    child: Text(saving ? 'Menyimpan...' : 'Simpan Perubahan'),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  TextButton.icon(
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            final confirm = await showDialog<bool>(
+                              context: ctx,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('Nonaktifkan Barang?'),
+                                content: Text(
+                                  '"${product.name}" akan disembunyikan dari Cek Harga, Kasir, dan Website (riwayat transaksi tetap aman).',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(dCtx).pop(false),
+                                    child: const Text('Batal'),
+                                  ),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                                    onPressed: () => Navigator.of(dCtx).pop(true),
+                                    child: const Text('Ya, Nonaktifkan'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirm != true || !ctx.mounted) return;
+                            setModal(() => saving = true);
+                            try {
+                              final ownerRepo = OwnerCatalogRepository(
+                                apiClient: ctx.read<PosApiClient>(),
+                              );
+                              await ownerRepo.updateProductBasics(
+                                productId: product.id,
+                                isActive: false,
+                              );
+                              if (ctx.mounted) Navigator.of(ctx).pop(true);
+                            } on ApiException catch (e) {
+                              setModal(() {
+                                saving = false;
+                                errMsg = e.userMessage;
+                              });
+                            }
+                          },
+                    icon: const Icon(Icons.archive_outlined, color: AppColors.danger, size: 18),
+                    label: const Text(
+                      'Nonaktifkan / Arsipkan Barang',
+                      style: TextStyle(color: AppColors.danger),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
 
+    nameCtrl.dispose();
     for (final c in ctrls.values) {
       c.dispose();
     }
@@ -427,7 +646,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       await _syncAndReload();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Harga ${product.name} diperbarui dan langsung sinkron!')),
+          SnackBar(content: Text('Perubahan ${product.name} tersimpan dan langsung sinkron!')),
         );
       }
     }

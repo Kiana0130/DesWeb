@@ -91,14 +91,16 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
         ? (DecimalQty.tryParse(_fractionalCtrl.text) ?? _qty)
         : _qty;
 
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: SingleChildScrollView(
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 8,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -224,6 +226,7 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
           ],
         ),
       ),
+    ),
     );
   }
 }

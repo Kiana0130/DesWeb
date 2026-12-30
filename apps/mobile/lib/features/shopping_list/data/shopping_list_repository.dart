@@ -201,6 +201,56 @@ class ShoppingListRepository {
     );
   }
 
+  Future<void> updateNote({
+    required ShoppingNoteItem item,
+    required String itemName,
+    required String qtyLabel,
+    required ShoppingSourceChannel sourceChannel,
+    String? supplierOrNote,
+    required bool isOnline,
+  }) async {
+    final db = await _database.database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final cleanNote = (supplierOrNote ?? '').trim();
+
+    if (isOnline && !item.id.startsWith('local-')) {
+      try {
+        final res = await _apiClient.patch(
+          '/shopping-notes/${item.id}',
+          body: {
+            'itemName': itemName.trim(),
+            'qtyLabel': qtyLabel.trim(),
+            'sourceChannel': sourceChannel.apiValue,
+            'supplierOrNote': cleanNote.isEmpty ? null : cleanNote,
+          },
+        );
+        final updated = ShoppingNoteItem.fromApi(res.data as Map<String, dynamic>);
+        await db.insert(
+          'shopping_notes_cache',
+          updated.toDbRow(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        return;
+      } catch (_) {
+        // Jatuh ke update lokal offline
+      }
+    }
+
+    await db.update(
+      'shopping_notes_cache',
+      {
+        'item_name': itemName.trim(),
+        'qty_label': qtyLabel.trim(),
+        'source_channel': sourceChannel.apiValue,
+        'supplier_or_note': cleanNote.isEmpty ? null : cleanNote,
+        'pending_sync': 1,
+        'updated_at': nowIso,
+      },
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
+  }
+
   Future<void> deleteNote(ShoppingNoteItem item) async {
     final db = await _database.database;
     if (!item.id.startsWith('local-')) {

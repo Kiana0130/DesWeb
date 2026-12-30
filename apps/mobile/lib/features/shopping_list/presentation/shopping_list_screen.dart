@@ -52,90 +52,93 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     }
   }
 
-  Future<void> _openAddDialog() async {
-    final nameCtrl = TextEditingController();
-    final qtyCtrl = TextEditingController();
-    final noteCtrl = TextEditingController();
-    var selectedChannel = _filterChannel ?? ShoppingSourceChannel.bengalon;
+  Future<void> _openAddOrEditDialog({ShoppingNoteItem? existing}) async {
+    final nameCtrl = TextEditingController(text: existing?.itemName ?? '');
+    final qtyCtrl = TextEditingController(text: existing?.qtyLabel ?? '');
+    final noteCtrl = TextEditingController(text: existing?.supplierOrNote ?? '');
+    var selectedChannel = existing?.sourceChannel ?? _filterChannel ?? ShoppingSourceChannel.bengalon;
 
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Catat Barang Mau Habis',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('shopping-add-name'),
-                  controller: nameCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Barang *',
-                    hintText: 'Mis. Telur Ayam, Thinwall 650ml, Rokok Troy',
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: StatefulBuilder(
+          builder: (ctx, setModalState) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    existing == null ? 'Catat Barang Mau Habis' : 'Edit Catatan Belanja',
+                    style: AppText.sectionTitle,
                   ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  key: const Key('shopping-add-qty'),
-                  controller: qtyCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Jumlah Belanja *',
-                    hintText: 'Mis. 20 rak / 5 pack / 10 dus / 2 slop',
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('shopping-add-name'),
+                    controller: nameCtrl,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Barang *',
+                      hintText: 'Mis. Telur Ayam, Thinwall 650ml, Rokok Troy',
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Tujuan Kulakan / Sumber',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: ShoppingSourceChannel.values.map((ch) {
-                    return ChoiceChip(
-                      label: Text(ch.label),
-                      selected: selectedChannel == ch,
-                      onSelected: (_) => setModalState(() => selectedChannel = ch),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: noteCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Sales / Catatan (opsional)',
-                    hintText: 'Mis. Sales Pak Budi / ukuran sedang',
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const Key('shopping-add-qty'),
+                    controller: qtyCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Jumlah Belanja *',
+                      hintText: 'Mis. 20 rak / 5 pack / 10 dus / 2 slop',
+                    ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  key: const Key('shopping-add-submit'),
-                  onPressed: () {
-                    if (nameCtrl.text.trim().isEmpty || qtyCtrl.text.trim().isEmpty) return;
-                    Navigator.of(ctx).pop(true);
-                  },
-                  icon: const Icon(Icons.add),
-                  label: const Text('Simpan ke Daftar Belanja'),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Tujuan Kulakan / Sumber',
+                    style: AppText.label,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: ShoppingSourceChannel.values.map((ch) {
+                      return ChoiceChip(
+                        label: Text(ch.label),
+                        selected: selectedChannel == ch,
+                        onSelected: (_) {
+                          PosHaptics.tap();
+                          setModalState(() => selectedChannel = ch);
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: noteCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Sales / Catatan (opsional)',
+                      hintText: 'Mis. Sales Pak Budi / ukuran sedang',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    key: const Key('shopping-add-submit'),
+                    onPressed: () {
+                      if (nameCtrl.text.trim().isEmpty || qtyCtrl.text.trim().isEmpty) return;
+                      Navigator.of(ctx).pop(true);
+                    },
+                    icon: Icon(existing == null ? Icons.add : Icons.save),
+                    label: Text(existing == null ? 'Simpan ke Daftar Belanja' : 'Simpan Perubahan'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -145,15 +148,27 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     if (saved == true && mounted) {
       final repo = context.read<ShoppingListRepository>();
       final isOnline = context.read<ConnectivityService>().isOnline;
-      final actorName = context.read<AuthController>().session?.user.fullName ?? 'Keluarga';
-      await repo.addNote(
-        itemName: nameCtrl.text.trim(),
-        qtyLabel: qtyCtrl.text.trim(),
-        sourceChannel: selectedChannel,
-        supplierOrNote: noteCtrl.text.trim(),
-        actorName: actorName,
-        isOnline: isOnline,
-      );
+      if (existing != null) {
+        await repo.updateNote(
+          item: existing,
+          itemName: nameCtrl.text.trim(),
+          qtyLabel: qtyCtrl.text.trim(),
+          sourceChannel: selectedChannel,
+          supplierOrNote: noteCtrl.text.trim(),
+          isOnline: isOnline,
+        );
+      } else {
+        final actorName = context.read<AuthController>().session?.user.fullName ?? 'Keluarga';
+        await repo.addNote(
+          itemName: nameCtrl.text.trim(),
+          qtyLabel: qtyCtrl.text.trim(),
+          sourceChannel: selectedChannel,
+          supplierOrNote: noteCtrl.text.trim(),
+          actorName: actorName,
+          isOnline: isOnline,
+        );
+      }
+      PosHaptics.success();
       await _refresh();
     }
 
@@ -378,12 +393,28 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                           )
                                         : AppText.caption,
                                   ),
-                                  secondary: isOwner
-                                      ? IconButton(
+                                  secondary: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 20,
+                                          color: AppColors.inkSoft,
+                                        ),
+                                        tooltip: 'Edit catatan',
+                                        onPressed: () {
+                                          PosHaptics.tap();
+                                          _openAddOrEditDialog(existing: item);
+                                        },
+                                      ),
+                                      if (isOwner)
+                                        IconButton(
                                           icon: const Icon(
                                             Icons.delete_outline,
                                             color: AppColors.danger,
                                           ),
+                                          tooltip: 'Hapus catatan',
                                           onPressed: () async {
                                             PosHaptics.tap();
                                             try {
@@ -398,8 +429,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                               );
                                             }
                                           },
-                                        )
-                                      : null,
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               );
                             },
@@ -424,7 +456,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                   key: const Key('shopping-add-fab'),
                   onPressed: () {
                     PosHaptics.tap();
-                    _openAddDialog();
+                    _openAddOrEditDialog();
                   },
                   icon: const Icon(Icons.add, size: 20),
                   label: const Text('Catat Belanja'),

@@ -203,6 +203,53 @@ class _QuickPriceStockScreenState extends State<QuickPriceStockScreen> {
     }
   }
 
+  Future<void> _submitExactStock() async {
+    final prod = _selected;
+    final poolId = prod?.primaryUnit?.stockPoolId;
+    if (prod == null || poolId == null) return;
+    final currentStock = (prod.primaryUnit?.cachedAvailableBaseQty.milliUnits ?? 0) / 1000.0;
+    final targetQty = double.tryParse(_addQtyCtrl.text.trim().replaceAll(',', '.'));
+    if (targetQty == null || targetQty < 0) {
+      setState(() {
+        _isError = true;
+        _statusMessage = 'Masukkan angka stok fisik yang benar (>= 0).';
+      });
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+      _isError = false;
+    });
+    try {
+      await _ownerRepo.adjustStockExact(
+        stockPoolId: poolId,
+        currentQty: currentStock,
+        targetQty: targetQty,
+        reason: 'Koreksi stok tepat dari menu Ubah Harga & Stok HP',
+      );
+      if (!mounted) return;
+      await context.read<SyncController>().syncNow(forceFull: true);
+      if (!mounted) return;
+      final refreshed = await context.read<CatalogRepository>().getProductById(prod.id);
+      if (refreshed != null && mounted) _selectProduct(refreshed);
+      if (!mounted) return;
+      setState(() {
+        _isError = false;
+        _statusMessage = 'Stok ${prod.name} dikoreksi menjadi $targetQty dan langsung disinkronkan.';
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isError = true;
+        _statusMessage = e.userMessage;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final prod = _selected;
@@ -314,8 +361,14 @@ class _QuickPriceStockScreenState extends State<QuickPriceStockScreen> {
                     }),
                     const Divider(height: 20),
                     const Text(
-                      'Tambah Stok Barang Datang',
+                      'Atur / Koreksi Stok (dalam satuan terkecil)',
                       style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Sisa sekarang: ${prod.primaryUnit?.cachedAvailableBaseQty.toDisplayString() ?? '0'} ${prod.primaryUnit?.unitSymbol ?? 'pcs'}. '
+                      'Modal Agen = harga kulakan dari agen (bukan harga jual), boleh kosong.',
+                      style: const TextStyle(fontSize: 12, color: AppColors.muted),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -323,10 +376,10 @@ class _QuickPriceStockScreenState extends State<QuickPriceStockScreen> {
                         Expanded(
                           child: TextField(
                             controller: _addQtyCtrl,
-                            keyboardType: TextInputType.number,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             decoration: InputDecoration(
                               labelText:
-                                  'Jumlah Tambah (${prod.primaryUnit?.unitSymbol ?? 'pcs'})',
+                                  'Jumlah (${prod.primaryUnit?.unitSymbol ?? 'pcs'})',
                               filled: true,
                               fillColor: Colors.white,
                             ),
@@ -338,7 +391,7 @@ class _QuickPriceStockScreenState extends State<QuickPriceStockScreen> {
                             controller: _addCostCtrl,
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
-                              labelText: 'Harga Beli (opsional)',
+                              labelText: 'Modal Agen (opsional)',
                               filled: true,
                               fillColor: Colors.white,
                             ),
@@ -347,10 +400,24 @@ class _QuickPriceStockScreenState extends State<QuickPriceStockScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    FilledButton.icon(
-                      onPressed: _busy ? null : _submitAddStock,
-                      icon: const Icon(Icons.add_circle_outline),
-                      label: const Text('Catat Stok Masuk'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _busy ? null : _submitAddStock,
+                            icon: const Icon(Icons.add_circle_outline, size: 18),
+                            label: const Text('+ Tambah Masuk'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _busy ? null : _submitExactStock,
+                            icon: const Icon(Icons.tune, size: 18),
+                            label: const Text('= Koreksi Tepat'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

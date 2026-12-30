@@ -1434,6 +1434,15 @@ export class ProductsService {
     const conditions = [
       eq(schema.products.isActive, true),
       eq(schema.categories.isActive, true),
+      // Hanya tampilkan produk yang memiliki minimal 1 satuan aktif & tampil di website
+      // agar produk internal (mis. Rokok) tidak muncul sebagai kartu "Rp0 / Habis".
+      sql`EXISTS (
+        SELECT 1
+        FROM product_units pu
+        WHERE pu.product_id = ${schema.products.id}
+          AND pu.is_active = true
+          AND pu.is_web_visible = true
+      )`,
     ];
 
     if (query.featured !== undefined) {
@@ -1528,6 +1537,13 @@ export class ProductsService {
           matchCondition,
           eq(schema.products.isActive, true),
           eq(schema.categories.isActive, true),
+          sql`EXISTS (
+            SELECT 1
+            FROM product_units pu
+            WHERE pu.product_id = ${schema.products.id}
+              AND pu.is_active = true
+              AND pu.is_web_visible = true
+          )`,
         ),
       )
       .limit(1);

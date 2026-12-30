@@ -268,6 +268,7 @@ function selectEggPreset() {
   sellPreset.value = 'egg_tray'
   form.baseUnitName = 'Butir'
   form.baseUnitSymbol = 'btr'
+  form.isWebVisible = true
 }
 
 function onPhotoChange(event) {
@@ -1017,7 +1018,7 @@ async function handleSubmit() {
             </div>
             <div>
               <label class="mb-1 block text-xs font-semibold text-ink-soft">
-                Harga Beli 1 {{ packHelperMeta.packName }} (Rp)
+                Harga Modal / Beli di Agen 1 {{ packHelperMeta.packName }} (Rp)
               </label>
               <input
                 v-model="packBuyCost"
@@ -1049,7 +1050,7 @@ async function handleSubmit() {
 
           <div>
             <label class="mb-1 block text-xs font-semibold text-ink-soft">
-              Harga Beli / Modal per {{ form.baseUnitName || form.baseUnitSymbol || 'pcs' }} (Rp)
+              Harga Modal / Beli di Agen per {{ form.baseUnitName || form.baseUnitSymbol || 'pcs' }} (Rp)
             </label>
             <input
               v-model="form.openingUnitCost"
@@ -1060,7 +1061,7 @@ async function handleSubmit() {
               :class="inputClass"
             />
             <p class="mt-1 text-xs text-muted">
-              Untuk menghitung estimasi laba &amp; menjaga agar kasir tidak menjual di bawah modal.
+              Ini <strong>harga kulakan/modal dari agen</strong> (bukan harga jual ke pembeli). Boleh dikosongkan jika belum tahu modalnya.
             </p>
           </div>
 

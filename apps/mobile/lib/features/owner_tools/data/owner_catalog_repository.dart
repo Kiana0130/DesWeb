@@ -294,6 +294,32 @@ class OwnerCatalogRepository {
     );
   }
 
+  Future<void> updateProductBasics({
+    required String productId,
+    String? name,
+    String? categoryId,
+    bool? isActive,
+  }) async {
+    await apiClient.patch(
+      '/products/$productId',
+      body: {
+        if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+        if (categoryId != null && categoryId.trim().isNotEmpty) 'categoryId': categoryId.trim(),
+        'isActive': ?isActive,
+      },
+    );
+  }
+
+  Future<void> setUnitWebVisibility({
+    required String unitId,
+    required bool isWebVisible,
+  }) async {
+    await apiClient.patch(
+      '/product-units/$unitId',
+      body: {'isWebVisible': isWebVisible},
+    );
+  }
+
   Future<void> addIncomingStock({
     required String stockPoolId,
     required double qty,
@@ -311,6 +337,32 @@ class OwnerCatalogRepository {
         'reason': (reason != null && reason.trim().isNotEmpty)
             ? reason.trim()
             : 'Tambah stok barang masuk dari HP Owner',
+      },
+    );
+  }
+
+  /// Koreksi stok tepat (stok opname / salah input) melalui immutable stock ledger:
+  /// otomatis mengirim ADJUSTMENT_IN atau ADJUSTMENT_OUT sebesar selisihnya.
+  Future<void> adjustStockExact({
+    required String stockPoolId,
+    required double currentQty,
+    required double targetQty,
+    String? reason,
+  }) async {
+    final diff = ((targetQty - currentQty) * 1000).round() / 1000.0;
+    if (diff == 0) return;
+    final direction = diff > 0 ? 'IN' : 'OUT';
+    final absQty = diff.abs();
+    await apiClient.post(
+      '/inventory/adjustments',
+      idempotencyKey: IdempotencyHelper.generateUuidV4(),
+      body: {
+        'stockPoolId': stockPoolId,
+        'direction': direction,
+        'qty': _qtyFromDouble(absQty).toApiString(),
+        'reason': (reason != null && reason.trim().isNotEmpty)
+            ? reason.trim()
+            : 'Koreksi stok (salah input / stok opname) dari HP Owner',
       },
     );
   }

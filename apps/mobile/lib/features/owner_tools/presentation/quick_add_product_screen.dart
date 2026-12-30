@@ -753,7 +753,7 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
                                 controller: _packBuyCostCtrl,
                                 keyboardType: TextInputType.number,
                                 decoration: InputDecoration(
-                                  labelText: 'Beli 1 $packName (Rp)',
+                                  labelText: 'Modal di Agen 1 $packName (Rp)',
                                   hintText: isEgg ? 'Mis. 54000' : 'Mis. 112000',
                                   isDense: true,
                                 ),
@@ -788,8 +788,8 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
                               controller: _openingCostCtrl,
                               keyboardType: TextInputType.number,
                               decoration: InputDecoration(
-                                labelText: 'Modal / $baseName (Rp)',
-                                hintText: isEgg ? 'Mis. 1800' : 'Opsional',
+                                labelText: 'Modal Agen / $baseName (Rp)',
+                                hintText: isEgg ? 'Mis. 1800' : 'Bukan harga jual',
                               ),
                             ),
                           ),
@@ -797,7 +797,7 @@ class _QuickAddProductScreenState extends State<QuickAddProductScreen> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Tips: Jika dikosongkan, stok tercatat 0 (tampil habis di website). Bisa diisi kapan saja lewat tombol "Isi Stok" di Cek Harga atau menu Toko → Ubah Harga & Tambah Stok.',
+                        'Catatan: "Modal Agen" adalah harga beli kita saat kulakan (BUKAN harga jual ke pembeli), boleh kosong jika belum tahu. Jika stok dibiarkan 0, nanti bisa diisi lewat tombol "Atur Stok".',
                         style: TextStyle(fontSize: 12, color: AppColors.muted),
                       ),
                       const SizedBox(height: 8),
