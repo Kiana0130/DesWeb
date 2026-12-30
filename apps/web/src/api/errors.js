@@ -55,6 +55,8 @@ const CODE_MESSAGES = Object.freeze({
   INVALID_OWNER_PIN: 'PIN Owner tidak valid.',
   RATE_LIMITED: 'Terlalu banyak percobaan dalam waktu singkat. Coba lagi beberapa saat lagi.',
   RESOURCE_NOT_FOUND: 'Data yang diminta tidak ditemukan.',
+  PRODUCT_IN_USE:
+    'Barang ini sudah pernah dipakai di transaksi penjualan/pesanan/pembelian sehingga tidak bisa dihapus permanen. Gunakan Nonaktifkan.',
   CONFLICT: 'Data bentrok dengan data yang sudah tersimpan.',
   INTERNAL_SERVER_ERROR: 'Terjadi gangguan pada server. Silakan coba beberapa saat lagi.',
 })
@@ -84,6 +86,7 @@ export function mapApiErrorMessage(error, fallback = 'Terjadi kesalahan. Silakan
         'INVALID_ORDER_TRANSITION',
         'DEVICE_LIMIT_REACHED',
         'CONFLICT',
+        'PRODUCT_IN_USE',
         'OWNER_PIN_NOT_SET',
         'INVALID_OWNER_PIN',
       ].includes(error.code)

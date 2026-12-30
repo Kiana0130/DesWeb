@@ -320,6 +320,10 @@ class OwnerCatalogRepository {
     );
   }
 
+  Future<void> hardDeleteProduct(String productId) async {
+    await apiClient.delete('/products/$productId');
+  }
+
   Future<void> addIncomingStock({
     required String stockPoolId,
     required double qty,

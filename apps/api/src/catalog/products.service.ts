@@ -1558,4 +1558,153 @@ export class ProductsService {
     const [hydrated] = await this.hydratePublicProducts([row.product]);
     return hydrated;
   }
+
+  /**
+   * Hard delete permanen untuk barang yang belum pernah digunakan di transaksi komersial
+   * (sale_items, web_order_items, purchase_items, owner_approval_token_consumptions).
+   * Menggunakan flag transaksi lokal `app.allow_unused_product_hard_delete` untuk membersihkan
+   * stock_movements/price_histories awal produk yang sama sambil mencatat audit_logs permanen.
+   */
+  async hardDeleteProduct(actor: AuthenticatedUser, productId: string) {
+    const client = await this.pool.connect();
+    let imageObjectKeyToDelete: string | null = null;
+    let deletedSummary: { id: string; name: string; sku: string | null; slug: string } | null = null;
+
+    try {
+      await client.query('BEGIN');
+      const txDb = drizzle(client, { schema });
+
+      const lockedRes = await client.query<{
+        id: string;
+        name: string;
+        sku: string | null;
+        slug: string;
+        image_url: string | null;
+      }>(
+        `SELECT id, name, sku, slug, image_url FROM products WHERE id = $1 FOR UPDATE`,
+        [productId],
+      );
+      const productRow = lockedRes.rows[0];
+      if (!productRow) {
+        throw new NotFoundException({
+          code: 'RESOURCE_NOT_FOUND',
+          message: 'Produk tidak ditemukan.',
+        });
+      }
+
+      const usageRes = await client.query<{
+        sales_count: number;
+        orders_count: number;
+        purchases_count: number;
+        approvals_count: number;
+      }>(
+        `SELECT
+           (SELECT COUNT(*)::int FROM sale_items WHERE product_id = $1) AS sales_count,
+           (SELECT COUNT(*)::int FROM web_order_items WHERE product_id = $1) AS orders_count,
+           (SELECT COUNT(*)::int FROM purchase_items WHERE product_id = $1) AS purchases_count,
+           (SELECT COUNT(*)::int
+              FROM owner_approval_token_consumptions oatc
+              JOIN product_units pu ON pu.id = oatc.product_unit_id
+             WHERE pu.product_id = $1) AS approvals_count`,
+        [productId],
+      );
+      const usage = usageRes.rows[0];
+      if (
+        usage &&
+        (usage.sales_count > 0 ||
+          usage.orders_count > 0 ||
+          usage.purchases_count > 0 ||
+          usage.approvals_count > 0)
+      ) {
+        throw new ConflictException({
+          code: 'PRODUCT_IN_USE',
+          message:
+            'Barang ini sudah tercatat pada transaksi penjualan, pesanan website, atau pembelian sehingga tidak bisa dihapus permanen demi menjaga laporan keuangan. Gunakan tombol Nonaktifkan agar barang tidak tampil lagi.',
+        });
+      }
+
+      const poolRows = await client.query<{ id: string }>(
+        `SELECT id FROM stock_pools WHERE product_id = $1`,
+        [productId],
+      );
+      const unitRows = await client.query<{ id: string }>(
+        `SELECT id FROM product_units WHERE product_id = $1`,
+        [productId],
+      );
+      const poolIds = poolRows.rows.map((r) => r.id);
+      const unitIds = unitRows.rows.map((r) => r.id);
+
+      await client.query(`SET LOCAL app.allow_unused_product_hard_delete = 'on'`);
+
+      await client.query(`DELETE FROM package_breaks WHERE product_id = $1`, [productId]);
+
+      if (poolIds.length > 0) {
+        await client.query(`DELETE FROM stock_movements WHERE stock_pool_id = ANY($1::uuid[])`, [
+          poolIds,
+        ]);
+      }
+
+      if (unitIds.length > 0) {
+        await client.query(`DELETE FROM price_histories WHERE product_unit_id = ANY($1::uuid[])`, [
+          unitIds,
+        ]);
+        await client.query(`DELETE FROM product_codes WHERE product_unit_id = ANY($1::uuid[])`, [
+          unitIds,
+        ]);
+      }
+
+      await client.query(`DELETE FROM product_units WHERE product_id = $1`, [productId]);
+      await client.query(`DELETE FROM stock_pools WHERE product_id = $1`, [productId]);
+      await client.query(`DELETE FROM products WHERE id = $1`, [productId]);
+
+      await insertAuditLog(txDb, {
+        actorId: actor.userId,
+        actorRole: actor.role,
+        deviceId: actor.deviceId,
+        action: 'PRODUCT_HARD_DELETED',
+        entityType: 'product',
+        entityId: productId,
+        beforeData: {
+          id: productRow.id,
+          name: productRow.name,
+          sku: productRow.sku,
+          slug: productRow.slug,
+          deletedPoolCount: poolIds.length,
+          deletedUnitCount: unitIds.length,
+        },
+      });
+
+      await client.query('COMMIT');
+      imageObjectKeyToDelete =
+        productRow.image_url && !productRow.image_url.startsWith('http')
+          ? productRow.image_url
+          : null;
+      deletedSummary = {
+        id: productRow.id,
+        name: productRow.name,
+        sku: productRow.sku,
+        slug: productRow.slug,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    if (imageObjectKeyToDelete) {
+      try {
+        await this.storageService.deleteObject(imageObjectKeyToDelete);
+      } catch (err) {
+        this.logger.warn(
+          `Gagal menghapus foto MinIO untuk produk hard-deleted ${productId}: ${(err as Error).message}`,
+        );
+      }
+    }
+
+    return {
+      deleted: true,
+      product: deletedSummary,
+    };
+  }
 }

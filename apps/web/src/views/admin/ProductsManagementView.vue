@@ -32,6 +32,9 @@ const manageOpen = ref(false)
 const managingProductId = ref(null)
 const deactivateOpen = ref(false)
 const deactivateTarget = ref(null)
+const hardDeleteOpen = ref(false)
+const hardDeleteTarget = ref(null)
+const deletingProduct = ref(false)
 
 let searchTimer = null
 
@@ -154,6 +157,51 @@ async function confirmDeactivate() {
   deactivateOpen.value = false
   deactivateTarget.value = null
   if (target) await applyToggle(target)
+}
+
+async function handleToggleWebVisibility(product) {
+  const currentlyVisible = (product.units ?? []).some((u) => u.isActive !== false && u.isWebVisible)
+  const nextVisible = !currentlyVisible
+  try {
+    for (const u of product.units ?? []) {
+      if (u.isActive === false) continue
+      await catalogApi.updateProductUnit(u.id, { isWebVisible: nextVisible })
+    }
+    toast.success(
+      nextVisible ? 'Tampil di Website Pelanggan' : 'Disembunyikan dari Website',
+      nextVisible
+        ? `${product.name} kini muncul di halaman katalog pelanggan.`
+        : `${product.name} kini hanya tampil di Cek Harga & Kasir internal.`,
+    )
+    await loadProducts(pagination.value.page)
+  } catch (err) {
+    toast.error('Gagal mengubah status tampil website', mapApiErrorMessage(err))
+  }
+}
+
+function handleHardDeleteRequest(product) {
+  hardDeleteTarget.value = product
+  hardDeleteOpen.value = true
+}
+
+async function confirmHardDelete() {
+  const target = hardDeleteTarget.value
+  hardDeleteOpen.value = false
+  hardDeleteTarget.value = null
+  if (!target || deletingProduct.value) return
+  deletingProduct.value = true
+  try {
+    await catalogApi.deleteProduct(target.id)
+    toast.success(
+      'Barang dihapus permanen',
+      `${target.name} beserta stok & satuannya berhasil dihapus permanen dari database.`,
+    )
+    await loadProducts(pagination.value.page)
+  } catch (err) {
+    toast.error('Tidak dapat menghapus permanen', mapApiErrorMessage(err))
+  } finally {
+    deletingProduct.value = false
+  }
 }
 
 onMounted(async () => {
@@ -283,6 +331,8 @@ onMounted(async () => {
         @edit="openEdit"
         @manage="openManage"
         @toggle="handleToggleRequest"
+        @toggle-web="handleToggleWebVisibility"
+        @hard-delete="handleHardDeleteRequest"
       />
 
       <EmptyState
@@ -337,6 +387,19 @@ onMounted(async () => {
       confirm-label="Ya, nonaktifkan"
       variant="danger"
       @confirm="confirmDeactivate"
+    />
+
+    <ConfirmDialog
+      v-model="hardDeleteOpen"
+      title="Hapus permanen barang ini?"
+      :description="
+        hardDeleteTarget
+          ? `${hardDeleteTarget.name} beserta seluruh satuan, stok, barcode, dan fotonya akan DIHAPUS PERMANEN dari database dan tidak dapat dikembalikan. (Jika sudah pernah terjual/dipesan, sistem akan otomatis menolak demi menjaga laporan keuangan.)`
+          : ''
+      "
+      confirm-label="Ya, Hapus Permanen"
+      variant="danger"
+      @confirm="confirmHardDelete"
     />
   </div>
 </template>

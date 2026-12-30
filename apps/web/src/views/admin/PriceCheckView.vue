@@ -23,6 +23,7 @@ import {
   sourceChannelLabel,
 } from '@/api'
 import BaseButton from '@/components/common/BaseButton.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useFormatRupiah } from '@/composables/useFormatRupiah'
 import { useToast } from '@/composables/useToast'
 import { formatQty } from '@/utils/decimal'
@@ -54,6 +55,9 @@ const restockCost = ref('')
 const restockReason = ref('Isi stok masuk dari Cek Harga')
 const savingRestock = ref(false)
 const togglingWebId = ref(null)
+const deleteConfirmOpen = ref(false)
+const deleteTargetProduct = ref(null)
+const deletingProduct = ref(false)
 
 // Edit catatan belanja kulakan (lengkap CRUD)
 const editingNoteId = ref(null)
@@ -119,6 +123,28 @@ function switchRestockMode(mode) {
 
 function closeRestockModal() {
   restockProduct.value = null
+}
+
+function askHardDeleteProduct(product) {
+  deleteTargetProduct.value = product
+  deleteConfirmOpen.value = true
+}
+
+async function confirmHardDeleteProduct() {
+  const target = deleteTargetProduct.value
+  deleteConfirmOpen.value = false
+  deleteTargetProduct.value = null
+  if (!target || deletingProduct.value) return
+  deletingProduct.value = true
+  try {
+    await catalogApi.deleteProduct(target.id)
+    toast.success('Barang dihapus permanen', `${target.name} berhasil dihapus permanen dari database.`)
+    await loadCatalog()
+  } catch (err) {
+    toast.error('Tidak dapat menghapus permanen', mapApiErrorMessage(err))
+  } finally {
+    deletingProduct.value = false
+  }
 }
 
 function addPackToRestockQty(deductionQty) {
@@ -650,6 +676,15 @@ onMounted(async () => {
                   <ShoppingBasket class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   + Belanja
                 </button>
+                <button
+                  type="button"
+                  title="Hapus permanen (hard delete) barang ini"
+                  class="press-feedback inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-xs font-bold whitespace-nowrap text-rose-700 transition-colors hover:bg-rose-100"
+                  @click="askHardDeleteProduct(prod)"
+                >
+                  <Trash2 class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Hapus
+                </button>
               </div>
             </div>
 
@@ -1047,5 +1082,18 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog
+      v-model="deleteConfirmOpen"
+      title="Hapus permanen barang ini?"
+      :description="
+        deleteTargetProduct
+          ? `${deleteTargetProduct.name} beserta seluruh stok, satuan, barcode, dan fotonya akan DIHAPUS PERMANEN dari database dan tidak dapat dikembalikan.`
+          : ''
+      "
+      confirm-label="Ya, Hapus Permanen"
+      variant="danger"
+      @confirm="confirmHardDeleteProduct"
+    />
   </div>
 </template>

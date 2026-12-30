@@ -76,6 +76,10 @@ export const catalogApi = {
     return apiClient.patch(`/products/${encodeURIComponent(id)}`, payload)
   },
 
+  deleteProduct(id) {
+    return apiClient.delete(`/products/${encodeURIComponent(id)}`)
+  },
+
   uploadProductImage(productId, file) {
     const formData = new FormData()
     formData.append('file', file)

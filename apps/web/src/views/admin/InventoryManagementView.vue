@@ -11,6 +11,7 @@ import {
   RefreshCw,
   ShoppingCart,
   SlidersHorizontal,
+  Trash2,
 } from '@lucide/vue'
 
 import { catalogApi, generateIdempotencyKey, inventoryApi, mapApiErrorMessage } from '@/api'
@@ -73,6 +74,11 @@ const breakForm = reactive({
 })
 const confirmBreakOpen = ref(false)
 const savingBreak = ref(false)
+
+// Hard delete product from Inventaris
+const deleteProductOpen = ref(false)
+const deleteProductTarget = ref(null)
+const deletingProduct = ref(false)
 
 // Reconciliation (read-only)
 const reconciling = ref(false)
@@ -214,6 +220,42 @@ function jumpToAdjustPool(pool) {
   openingForm.stockPoolId = pool.id
   adjForm.stockPoolId = pool.id
   activeTab.value = 'mutations'
+}
+
+function sellPriceInfo(productId) {
+  const prod = products.value.find((p) => p.id === productId)
+  const units = prod?.units ?? []
+  const u = units.find((x) => x.isDefaultWebUnit) ?? units[0]
+  if (!u) return null
+  return {
+    price: Number(u.sellPrice) || 0,
+    unitName: u.name || u.unitSymbol || 'satuan',
+  }
+}
+
+function askHardDeletePoolProduct(pool) {
+  deleteProductTarget.value = { id: pool.productId, name: pool.productName }
+  deleteProductOpen.value = true
+}
+
+async function confirmHardDeletePoolProduct() {
+  const target = deleteProductTarget.value
+  deleteProductOpen.value = false
+  deleteProductTarget.value = null
+  if (!target || deletingProduct.value) return
+  deletingProduct.value = true
+  try {
+    await catalogApi.deleteProduct(target.id)
+    toast.success(
+      'Barang dihapus permanen',
+      `${target.name} berhasil dihapus permanen beserta stok dan satuannya.`,
+    )
+    await loadPoolsAndProducts()
+  } catch (err) {
+    toast.error('Tidak dapat menghapus permanen', mapApiErrorMessage(err))
+  } finally {
+    deletingProduct.value = false
+  }
 }
 
 async function handleSavePool() {
@@ -451,14 +493,14 @@ onMounted(() => {
         class="overflow-hidden rounded-card border border-line bg-white shadow-card"
       >
         <div
-          class="hidden border-b border-line px-5 py-3 text-[11px] font-bold tracking-[0.1em] text-muted uppercase lg:grid lg:grid-cols-[minmax(0,2fr)_4.5rem_5.5rem_5rem_6rem_6.5rem_5.5rem_9.5rem] lg:gap-3"
+          class="hidden border-b border-line px-5 py-3 text-[11px] font-bold tracking-[0.1em] text-muted uppercase lg:grid lg:grid-cols-[minmax(0,2fr)_6rem_5.5rem_6rem_7rem_7.5rem_5.5rem_11.5rem] lg:gap-3"
         >
-          <span>Produk &amp; Stok</span>
-          <span>Fisik</span>
+          <span>Barang &amp; Harga Jual</span>
+          <span>Stok Fisik</span>
           <span>Ditahan Web</span>
-          <span>Tersedia</span>
+          <span>Siap Jual</span>
           <span>Min / Target</span>
-          <span>Modal Agen</span>
+          <span>Harga Beli Agen</span>
           <span>Status</span>
           <span class="text-right">Aksi</span>
         </div>
@@ -466,36 +508,47 @@ onMounted(() => {
         <ul class="divide-y divide-line">
           <li v-for="pool in pools" :key="pool.id" class="px-4 py-4 sm:px-5">
             <div
-              class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_4.5rem_5.5rem_5rem_6rem_6.5rem_5.5rem_9.5rem] lg:items-center lg:gap-3"
+              class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_6rem_5.5rem_6rem_7rem_7.5rem_5.5rem_11.5rem] lg:items-center lg:gap-3"
             >
               <div class="col-span-2 min-w-0 lg:col-span-1">
                 <p class="truncate text-sm font-extrabold text-ink">{{ pool.productName }}</p>
                 <p class="text-xs text-muted">
-                  {{ pool.name }} · Mode {{ pool.stockMode }} · Satuan {{ pool.baseUnit }}
+                  {{ pool.name }} · Satuan hitung stok: <strong class="text-ink-soft">{{ pool.baseUnit }}</strong>
+                </p>
+                <p v-if="sellPriceInfo(pool.productId)" class="mt-0.5 text-xs font-bold text-forest-700">
+                  Harga Jual: {{ formatRupiah(sellPriceInfo(pool.productId).price) }} /
+                  {{ sellPriceInfo(pool.productId).unitName }}
                 </p>
               </div>
               <div>
-                <p class="text-[11px] text-muted lg:hidden">Fisik</p>
-                <p class="text-sm font-bold text-ink tabular-nums">{{ formatQty(pool.onHandQty) }}</p>
+                <p class="text-[11px] font-semibold text-muted lg:hidden">Stok Fisik (Jumlah Barang)</p>
+                <p class="text-sm font-bold text-ink tabular-nums">
+                  {{ formatQty(pool.onHandQty) }} <span class="text-xs font-semibold text-muted">{{ pool.baseUnit }}</span>
+                </p>
               </div>
               <div>
-                <p class="text-[11px] text-muted lg:hidden">Reservasi</p>
-                <p class="text-sm font-semibold text-sky-700 tabular-nums">{{ formatQty(pool.reservedQty) }}</p>
+                <p class="text-[11px] font-semibold text-muted lg:hidden">Ditahan Pesanan Web</p>
+                <p class="text-sm font-semibold text-sky-700 tabular-nums">
+                  {{ formatQty(pool.reservedQty) }} <span class="text-xs font-normal text-muted">{{ pool.baseUnit }}</span>
+                </p>
               </div>
               <div>
-                <p class="text-[11px] text-muted lg:hidden">Tersedia</p>
-                <p class="text-sm font-extrabold text-forest-700 tabular-nums">{{ formatQty(pool.availableQty) }}</p>
+                <p class="text-[11px] font-semibold text-muted lg:hidden">Stok Siap Jual</p>
+                <p class="text-sm font-extrabold text-forest-700 tabular-nums">
+                  {{ formatQty(pool.availableQty) }} <span class="text-xs font-semibold text-forest-600">{{ pool.baseUnit }}</span>
+                </p>
               </div>
               <div>
-                <p class="text-[11px] text-muted lg:hidden">Min / Target</p>
+                <p class="text-[11px] font-semibold text-muted lg:hidden">Batas Min / Target Stok</p>
                 <p class="text-xs text-ink-soft tabular-nums">
-                  {{ formatQty(pool.minStockQty) }} / {{ formatQty(pool.targetStockQty) }}
+                  {{ formatQty(pool.minStockQty) }} / {{ formatQty(pool.targetStockQty) }} {{ pool.baseUnit }}
                 </p>
               </div>
               <div>
-                <p class="text-[11px] text-muted lg:hidden">Modal MWA</p>
-                <p class="text-xs font-semibold text-ink tabular-nums">
+                <p class="text-[11px] font-semibold text-muted lg:hidden">Harga Beli Agen (Modal)</p>
+                <p class="text-xs font-bold text-ink tabular-nums">
                   {{ formatRupiah(Number(pool.avgUnitCost)) }}
+                  <span class="font-normal text-muted">/ {{ pool.baseUnit }}</span>
                 </p>
               </div>
               <div>
@@ -528,6 +581,15 @@ onMounted(() => {
                   @click="openEditPool(pool)"
                 >
                   <Pencil class="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  class="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 hover:text-rose-700"
+                  :title="`Hapus permanen ${pool.productName}`"
+                  :aria-label="`Hapus permanen ${pool.productName}`"
+                  @click="askHardDeletePoolProduct(pool)"
+                >
+                  <Trash2 class="h-4 w-4" />
                 </button>
               </div>
             </div>
@@ -1022,6 +1084,19 @@ onMounted(() => {
       :description="`Mengurangi ${formatQty(breakForm.sourceQtyDeducted || 0)} dari pool sumber dan menambahkan ${formatQty(breakPreviewTargetQty)} ke pool tujuan secara atomik.`"
       confirm-label="Ya, pecah kemasan"
       @confirm="confirmPackageBreak"
+    />
+
+    <ConfirmDialog
+      v-model="deleteProductOpen"
+      title="Hapus permanen barang ini?"
+      :description="
+        deleteProductTarget
+          ? `${deleteProductTarget.name} beserta seluruh stok, satuan, barcode, dan fotonya akan DIHAPUS PERMANEN dari database dan tidak dapat dikembalikan. (Jika sudah pernah dipakai transaksi/pesanan, sistem akan otomatis menolak demi menjaga laporan keuangan.)`
+          : ''
+      "
+      confirm-label="Ya, Hapus Permanen"
+      variant="danger"
+      @confirm="confirmHardDeletePoolProduct"
     />
   </div>
 </template>

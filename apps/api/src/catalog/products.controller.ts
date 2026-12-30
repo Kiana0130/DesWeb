@@ -105,6 +105,30 @@ export class ProductsController {
     };
   }
 
+  @Delete(':id')
+  @ApiOperation({
+    summary: 'Hapus permanen (hard delete) produk yang belum pernah dipakai transaksi (khusus OWNER)',
+    description:
+      'Menghapus permanen produk beserta stock pools, satuan, barcode, foto MinIO, dan riwayat stok/harga awal apabila belum pernah dipakai di transaksi POS, pesanan website, atau pembelian. Jika sudah pernah bertransaksi, mengembalikan 409 PRODUCT_IN_USE.',
+  })
+  @ApiResponse({ status: 200, description: 'Produk berhasil dihapus permanen.' })
+  @ApiResponse({ status: 404, description: 'Produk tidak ditemukan.', type: ErrorResponseDto })
+  @ApiResponse({ status: 409, description: 'Produk sudah pernah dipakai transaksi.', type: ErrorResponseDto })
+  async hardDelete(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: RequestWithId,
+  ) {
+    const data = await this.productsService.hardDeleteProduct(actor, id);
+    return {
+      data,
+      meta: {
+        requestId: getRequestId(req),
+        timestamp: new Date().toISOString(),
+      },
+    };
+  }
+
   @Post(':id/units')
   @ApiOperation({
     summary: 'Tambah satuan jual baru untuk produk (khusus OWNER)',

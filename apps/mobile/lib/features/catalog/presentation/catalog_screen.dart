@@ -84,9 +84,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
-  Future<void> _syncAndReload() async {
+  Future<void> _syncAndReload({bool forceFull = true}) async {
     final sync = context.read<SyncController>();
-    await sync.syncNow();
+    await sync.syncNow(forceFull: forceFull);
     await _loadFromCache();
   }
 
@@ -622,10 +622,58 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               });
                             }
                           },
-                    icon: const Icon(Icons.archive_outlined, color: AppColors.danger, size: 18),
+                    icon: const Icon(Icons.archive_outlined, color: AppColors.warning, size: 18),
                     label: const Text(
                       'Nonaktifkan / Arsipkan Barang',
-                      style: TextStyle(color: AppColors.danger),
+                      style: TextStyle(color: AppColors.warning),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            final confirm = await showDialog<bool>(
+                              context: ctx,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('Hapus Permanen Barang?'),
+                                content: Text(
+                                  '"${product.name}" beserta seluruh satuan, stok, dan fotonya akan DIHAPUS PERMANEN dari database (tidak bisa dikembalikan). Barang yang sudah pernah dipakai transaksi akan otomatis dilindungi.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(dCtx).pop(false),
+                                    child: const Text('Batal'),
+                                  ),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                                    onPressed: () => Navigator.of(dCtx).pop(true),
+                                    child: const Text('Ya, Hapus Permanen'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirm != true || !ctx.mounted) return;
+                            setModal(() {
+                              saving = true;
+                              errMsg = null;
+                            });
+                            try {
+                              final ownerRepo = OwnerCatalogRepository(
+                                apiClient: ctx.read<PosApiClient>(),
+                              );
+                              await ownerRepo.hardDeleteProduct(product.id);
+                              if (ctx.mounted) Navigator.of(ctx).pop(true);
+                            } on ApiException catch (e) {
+                              setModal(() {
+                                saving = false;
+                                errMsg = e.userMessage;
+                              });
+                            }
+                          },
+                    icon: const Icon(Icons.delete_forever_outlined, color: AppColors.danger, size: 18),
+                    label: const Text(
+                      'Hapus Permanen (Hard Delete)',
+                      style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700),
                     ),
                   ),
                 ],
@@ -643,10 +691,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
     if (updated == true && mounted) {
       PosHaptics.success();
-      await _syncAndReload();
+      await _syncAndReload(forceFull: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Perubahan ${product.name} tersimpan dan langsung sinkron!')),
+          SnackBar(content: Text('Data ${product.name} diperbarui dan langsung sinkron!')),
         );
       }
     }
